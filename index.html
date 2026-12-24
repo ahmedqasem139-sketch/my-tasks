@@ -297,6 +297,10 @@ main{padding-bottom:110px}
 #leave p{margin:0 0 10px;font-weight:700}
 #gswap{display:none!important}
 #add:not(.open) .opts{display:none}
+input[type=date]{position:relative}
+input[type=date].blank:not(.typing)::before{content:"اختر التاريخ";position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--soft);white-space:nowrap;line-height:1.4}
+.time input[type=date].blank:not(.typing)::before{inset-inline-start:4px}
+input[type=date].blank:not(.typing)::-webkit-datetime-edit{opacity:0}
 @media(max-width:600px){
   header{padding-top:16px}
   #sum{margin:2px 0 12px}
@@ -790,6 +794,15 @@ const showEdit=(t,v)=>{
 };
 const draftE=()=>({text:$('etext').value,note:$('enote').value,date:$('edate').value,end:$('eend').value,time:$('etime').value,rep:$('erep').value,cat:$('ecat').value,steps:readSteps()});
 
+for(const i of document.querySelectorAll('input[type=date]')){
+  const p=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value'),sync=()=>i.classList.toggle('blank',!p.get.call(i));
+  Object.defineProperty(i,'value',{configurable:true,get(){return p.get.call(this)},set(v){p.set.call(this,v);sync()}});
+  i.addEventListener('input',sync);i.addEventListener('change',sync);
+  i.addEventListener('keydown',e=>{if(/^[0-9٠-٩]$/.test(e.key))i.classList.add('typing')});
+  i.addEventListener('blur',()=>{i.classList.remove('typing');sync()});
+  i.addEventListener('click',()=>{if(matchMedia('(hover:hover) and (pointer:fine)').matches)try{i.showPicker()}catch{}});
+  sync();
+}
 $('rep').innerHTML=$('erep').innerHTML=opts(Object.entries(REP),'');
 $('when').onchange=()=>{$('tl').hidden=$('el').hidden=$('when').value==='none';$('date').hidden=$('when').value!=='pick';if(!$('date').hidden&&!$('date').value)$('date').value=plus(today(),1)};
 $('add').onsubmit=async e=>{
