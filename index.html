@@ -87,6 +87,53 @@ const live=()=>sb.channel('docs').on('postgres_changes',{event:'*',schema:'publi
 const fresh=()=>{if(uid&&!document.hidden&&Date.now()-loadedAt>5000)load().catch(()=>{})};
 document.addEventListener('visibilitychange',fresh);addEventListener('online',fresh);setInterval(fresh,60000);
 
+// phone notifications: one subscription per device, saved to the signed-in account
+const PUSH_FN=URL_+'/functions/v1/push';
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),app=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const can=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const raw=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const flag=v=>{try{if(v===undefined)return localStorage.getItem('push-on')==='1';v?localStorage.setItem('push-on','1'):localStorage.removeItem('push-on')}catch{return false}};
+let swr;
+const reg=()=>swr??=navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready);
+const join=async()=>{
+  const w=await reg();let s=await w.pushManager.getSubscription();
+  if(!s){const r=await fetch(PUSH_FN);if(!r.ok)throw err('push');s=await w.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw((await r.json()).key)})}
+  const j=s.toJSON();
+  chk(await sb.from('push_subs').upsert({endpoint:j.endpoint,user_id:uid,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'}));
+  flag(true);
+};
+const leave=async()=>{
+  flag(false);if(!can())return;
+  const w=await navigator.serviceWorker.getRegistration(),s=await w?.pushManager.getSubscription();if(!s)return;
+  await sb.from('push_subs').delete().eq('endpoint',s.endpoint);await s.unsubscribe();
+};
+const pstate=()=>{
+  const on=can()&&Notification.permission==='granted'&&flag(),no=!can()?(ios&&!app?'أول أضف التطبيق للشاشة الرئيسية من Safari، وافتحه من أيقونته، ثم فعّل الإشعارات من هنا.':'هذا المتصفح ما يدعم الإشعارات.'):Notification.permission==='denied'?'الإشعارات ممنوعة لهذا التطبيق. اسمح لها من إعدادات الجهاز ثم ارجع هنا.':'';
+  $('nmsg').textContent=no||(on?'مفعّلة على هذا الجهاز.':'يوصلك تذكير المهمة في وقتها، وملخص الساعة 8 الصبح، حتى والتطبيق مقفل.');
+  $('non').hidden=!!no||on;$('ntest').hidden=$('noff').hidden=!on;
+  let hid=false;try{hid=localStorage.getItem('push-hide')==='1'}catch{}
+  $('nbar').hidden=!!no||on||hid;
+};
+const pbusy=async(b,f,bad)=>{if(b.disabled)return;b.disabled=true;try{await f()}catch{$('nmsg').textContent=bad}finally{b.disabled=false}};
+const turnOn=b=>pbusy(b,async()=>{
+  // the permission question must come straight from the tap
+  if(await Notification.requestPermission()!=='granted')return pstate();
+  $('nmsg').textContent='لحظة…';await join();pstate();
+},'ما قدرنا نفعّلها. تأكد من الاتصال وحاول مرة ثانية.');
+const pushInit=()=>{
+  $('non').onclick=e=>turnOn(e.target);
+  $('nbon').onclick=async e=>{await turnOn(e.target);if(!flag())$('me').click()};
+  $('nbx').onclick=()=>{try{localStorage.setItem('push-hide','1')}catch{}$('nbar').hidden=true};
+  $('noff').onclick=e=>pbusy(e.target,async()=>{await leave();pstate()},'ما قدرنا نوقفها. حاول مرة ثانية.');
+  $('ntest').onclick=e=>pbusy(e.target,async()=>{
+    chk(await sb.rpc('push_test'));const r=await(await fetch(PUSH_FN,{method:'POST'})).json();if(r.error)throw 0;
+    $('nmsg').textContent='أرسلنا إشعار تجريبي. إذا ما وصل خلال دقيقة، شيّك إعدادات الإشعارات في جهازك.';
+  },'ما قدرنا نرسل التجربة. حاول مرة ثانية.');
+  $('me').addEventListener('click',pstate);
+  pstate();
+  if(can()&&Notification.permission==='granted'&&flag())join().catch(()=>{});
+};
+
 const say=(m,bad)=>{$('gmsg').textContent=m;$('gmsg').className=bad?'bad':''};
 let mode='in';
 const TXT={in:['سجّل دخولك','دخول'],up:['حساب جديد','إنشاء الحساب'],new:['كلمة سر جديدة','حفظ']};
@@ -97,7 +144,7 @@ const why=e=>{const c=e?.code||'';return c==='invalid_credentials'?'الإيمي
 const enter=async s=>{
   if(uid)return;uid=s.user.id;
   $('gate').hidden=false;$('gform').hidden=true;say('جاري تحميل مهامك…');
-  try{await adopt();await load();live();$('gate').hidden=true;ready()}
+  try{await adopt();await load();live();$('gate').hidden=true;ready();pushInit()}
   catch(e){uid=null;say('ما قدرنا نحمّل مهامك. تأكد من الاتصال، ثم أعد فتح الصفحة.',true)}
 };
 addEventListener('DOMContentLoaded',()=>{
@@ -119,7 +166,7 @@ addEventListener('DOMContentLoaded',()=>{
     const {error}=await sb.auth.resetPasswordForEmail($('gmail').value.trim(),{redirectTo:back});
     say(error?why(error):'إذا الإيميل مسجّل، بتوصلك رسالة لتغيير كلمة السر.',!!error);
   };
-  $('gout').onclick=async()=>{await sb.auth.signOut({scope:'local'});location.reload()};
+  $('gout').onclick=async()=>{await leave().catch(()=>{});await sb.auth.signOut({scope:'local'});location.reload()};
   sb.auth.onAuthStateChange((ev,s)=>setTimeout(()=>{
     if(ev==='PASSWORD_RECOVERY'){recovering=true;return show('new')}
     if(ev==='SIGNED_OUT'&&uid)return location.reload();
@@ -320,7 +367,7 @@ input[type=date].blank:not(.typing)::-webkit-datetime-edit{opacity:0}
 #gate>div{width:min(400px,100%);background:var(--bg);border-radius:14px;padding:24px}
 #gate h2{margin:0 0 14px;font-size:26px}
 #gate .main,#gate .alt{width:100%}#gate .alt{color:var(--act);font-weight:500}
-html{scroll-padding-top:84px}.bar{position:sticky;top:0;z-index:5;box-shadow:0 2px 10px #17324d14;display:flex;align-items:center;gap:12px;background:var(--field);border-bottom:1px solid var(--line);padding:10px max(16px,calc((100% - 760px)/2))}.bar strong{flex:1;text-align:center;font-size:24px;line-height:1.3;overflow-wrap:anywhere}.glogo{display:block;margin:0 auto 14px}.logo{flex:none}.top .hey{flex:1}@media(max-width:600px){.bar{padding-block:8px}.logo{width:46px;height:46px}.bar strong{font-size:21px}}
+.ntf{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.ntf p{margin:4px 0 10px;font-size:14px;color:var(--soft)}#ntest,#noff{border:1px solid var(--line)}#nbar{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px}#nbar p{margin:0 0 10px;font-weight:500}html{scroll-padding-top:84px}.bar{position:sticky;top:0;z-index:5;box-shadow:0 2px 10px #17324d14;display:flex;align-items:center;gap:12px;background:var(--field);border-bottom:1px solid var(--line);padding:10px max(16px,calc((100% - 760px)/2))}.bar strong{flex:1;text-align:center;font-size:24px;line-height:1.3;overflow-wrap:anywhere}.glogo{display:block;margin:0 auto 14px}.logo{flex:none}.top .hey{flex:1}@media(max-width:600px){.bar{padding-block:8px}.logo{width:46px;height:46px}.bar strong{font-size:21px}}
 #gmsg{margin:0;overflow-wrap:anywhere}#gmsg.bad{color:var(--late)}#gmsg:not(:empty){margin-top:10px}
 #gout{color:var(--late);width:100%;margin-top:14px;border:1px solid var(--line)}
 </style>
@@ -358,6 +405,7 @@ html{scroll-padding-top:84px}.bar{position:sticky;top:0;z-index:5;box-shadow:0 2
 </header>
 <main>
   <p id="note" role="status" hidden></p>
+  <div id="nbar" hidden><p>خلّ التذكيرات توصلك حتى والتطبيق مقفل.</p><div class="row"><button type="button" class="main" id="nbon">فعّل الإشعارات</button><button type="button" id="nbx">مو الحين</button></div></div>
   <section id="ring" role="alert" hidden></section>
   <div class="find"><input id="q" type="search" aria-label="بحث" placeholder="ابحث في مهامك"></div>
   <div id="chips" role="group" aria-label="عرض حسب التصنيف"></div>
@@ -414,6 +462,7 @@ html{scroll-padding-top:84px}.bar{position:sticky;top:0;z-index:5;box-shadow:0 2
     <label>الاسم<input id="pname" maxlength="30" autocomplete="off" placeholder="الاسم اللي يطلع في الصفحة"></label>
     <fieldset><legend>لون الصفحة</legend><div id="themes"></div></fieldset>
     <div class="row"><button class="main">حفظ</button><button type="button" id="pcancel">إلغاء</button></div>
+    <div class="ntf"><strong>إشعارات الجهاز</strong><p id="nmsg" role="status"></p><div class="row"><button type="button" class="main" id="non">فعّل الإشعارات</button><button type="button" id="ntest">جرّبها</button><button type="button" id="noff">إيقاف</button></div></div>
     <button type="button" id="gout">تسجيل الخروج</button>
   </form>
 </dialog>
