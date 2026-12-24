@@ -433,7 +433,7 @@ input[type=date].blank:not(.typing)::-webkit-datetime-edit{opacity:0}
     <label>التصنيف<select id="ecat"></select></label>
     <div id="icalbox" hidden><button type="button" id="ical">أضف للتقويم</button><p class="hint">تقويم جهازك يذكّرك حتى لو الصفحة مقفلة. لو عدّلت المهمة هنا بعدها، عدّلها في التقويم.</p></div>
     <div id="leave" role="alert" hidden><p>عندك تعديلات ما انحفظت.</p><div class="row"><button class="main">احفظها</button><button type="button" id="drop">تجاهلها</button><button type="button" id="stay">أكمل التعديل</button></div></div>
-    <div class="row" id="acts"><button class="main">حفظ</button><button type="button" id="cancel">إلغاء</button><button type="button" id="dup">نسخ</button><button type="button" id="del">حذف</button></div>
+    <div class="row" id="acts"><button class="main">حفظ</button><button type="button" id="cancel">إلغاء</button><button type="button" id="dup">تكرار</button><button type="button" id="del">حذف</button></div>
   </form>
 </dialog>
 <dialog id="cdlg" aria-labelledby="ct">
@@ -561,7 +561,7 @@ const row=(t,i,a,sortable,dated)=>{
   const end=on?arrow('up',-1,'↑','رفع')+arrow('dn',1,'↓','تنزيل'):t.done?'':(t.due&&t.due<=now?`<button class="later" data-a="later" data-id="${id}" title="أجّلها لبكرة" aria-label="أجّلها لبكرة: ${n}">${LATER}</button>`:'')+`<button class="star" data-a="star" data-id="${id}" aria-pressed="${!!t.star}" aria-label="من الأهم: ${n}">${STAR}</button>`;
   const bin=on?'':`<button class="rm" data-a="rm" data-id="${id}" title="حذف" aria-label="حذف: ${n}">${BIN}</button>`;
   const more=on||t.done||st.length||openS?'':`<button class="addst" data-a="stad" data-id="${id}" data-i="-1" title="أضف مهمة صغيرة" aria-label="أضف مهمة صغيرة: ${n}">${ADDST}<span>أضف مهمة صغيرة</span></button>`;
-  return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${!t.done&&isLate(t)?`<em class="ago">${lateFor(t)}</em>`:''}${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${more}${on||t.done?'':`<button class="cpy" data-a="copy" data-id="${id}" title="نسخ المهمة" aria-label="نسخ المهمة: ${n}">${COPY}</button>`}${end}${bin}</li>`;
+  return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${!t.done&&isLate(t)?`<em class="ago">${lateFor(t)}</em>`:''}${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${more}${on||t.done?'':`<button class="cpy" data-a="copy" data-id="${id}" title="تكرار المهمة" aria-label="تكرار المهمة: ${n}">${COPY}</button>`}${end}${bin}</li>`;
 };
 const group=(h,a,c='',sortable=false,dated=false)=>{
   if(!a.length)return '';
@@ -850,7 +850,7 @@ const star=t=>{
   ordL.delete(t.id);
 };
 // a deleted task keeps its place in the database with the time it was deleted, until the bin is emptied
-const ask=(t,m,b)=>new Promise(r=>{const d=$('qdlg');$('qt').textContent=t;$('qm').textContent=m;$('qyes').textContent=b;d.returnValue='';d.onclose=()=>r(d.returnValue==='y');d.showModal()});
+const ask=(t,m,b,c='danger')=>new Promise(r=>{const d=$('qdlg');$('qt').textContent=t;$('qm').textContent=m;$('qyes').textContent=b;$('qyes').className=c;d.returnValue='';d.onclose=()=>r(d.returnValue==='y');d.showModal()});
 const unbin=t=>run(t.id,()=>col.doc(t.id).update({del:0,seen:seenFor(t)||t.seen||''}));
 const rm=async(t,then)=>{
   if(!await ask('تحذف هذي المهمة؟',t.text+'\n\nبتنتقل لسلة المحذوفات، وتقدر ترجّعها منها.','حذف'))return false;
@@ -861,12 +861,13 @@ const rm=async(t,then)=>{
 };
 // a second open task just like this one, right under it, with its small tasks not ticked yet
 const copy=async(t,then)=>{
+  if(!await ask('تكرر هذي المهمة؟',t.text+'\n\n'+(t.steps.length?'بتنضاف نسخة ثانية منها مع مهامها الصغيرة.':'بتنضاف نسخة ثانية منها.'),'تكرار','main'))return;
   const ref=col.doc(),{nextDue,...d}=strip(t);
   const ok=await run('copy'+t.id,()=>ref.set({...d,steps:t.steps.map(s=>({t:s.t,d:false})),ord:ordOf(t),seen:seenFor(t),snooze:0,nextId:'',at:(t.at||Date.now())-1}));
   if(!ok)return;
   if(shownSteps.has(t.id)){shownSteps.add(ref.id);draw()}
   then?.();
-  toast(t.steps.length?'انتسخت المهمة مع مهامها الصغيرة.':'انتسخت المهمة.',()=>run(ref.id,()=>ref.delete()));
+  toast(t.steps.length?'تكررت المهمة مع مهامها الصغيرة.':'تكررت المهمة.',()=>run(ref.id,()=>ref.delete()));
 };
 const drawBin=()=>{
   $('topen').textContent='سلة المحذوفات'+(trash.length?' ('+trash.length+')':'');
@@ -1031,7 +1032,7 @@ $('del').onclick=async()=>{
 };
 $('dup').onclick=()=>{
   const t=find(editing);if(!t)return $('dlg').close();
-  if(dirty())return toast('احفظ تعديلاتك أول، وبعدها انسخ المهمة.');
+  if(dirty())return toast('احفظ تعديلاتك أول، وبعدها كرر المهمة.');
   copy(t,()=>$('dlg').close());
 };
 $('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;undoFn=null;f?.()};
