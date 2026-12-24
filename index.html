@@ -366,6 +366,9 @@ input[type=date].blank:not(.typing)::-webkit-datetime-edit{opacity:0}
   #chips button{flex:none;white-space:nowrap}
   #chips #manage{position:sticky;inset-inline-end:0;background:var(--bg);box-shadow:0 0 0 7px var(--bg)}
   .more{display:none}
+  #chips>div:first-child:not(:has(>:nth-child(9))){flex-wrap:wrap;overflow:visible}#chips>div:first-child:not(:has(>:nth-child(9)))>#manage{position:static;box-shadow:none}
+  input,select,textarea,#clist input.cw{font-size:max(16px,1em)}
+  #clist li:has(.cw)>input[data-c]{flex:1 1 calc(100% - 40px)}#clist .cw{flex:1 1 130px;order:2}#clist input.cw{flex-basis:100%}#clist li:has(.cw)>[data-p],#clist li:has(.cw)>[data-x]{order:3}
   .gh{margin-top:12px}
   .top h1{font-size:28px}
   #themes{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -670,7 +673,7 @@ const retag=async(pairs,moved=[])=>{
   return moved;
 };
 const badName=n=>n===NEW||n.includes('›');
-const openCats=(t,p)=>{target=t||null;wordsFor='';$('cnew').value=$('cwords').value='';newWords();sorting=false;if(!$('cdlg').open)$('cdlg').showModal();parents(p);listCats();$('cnew').focus()};
+const openCats=(t,p)=>{target=t||null;wordsFor='';$('cnew').value=$('cwords').value='';newWords();sorting=false;if(!$('cdlg').open)$('cdlg').showModal();parents(p);listCats();if(t||p||!matchMedia('(pointer:coarse)').matches)$('cnew').focus()};
 // always Riyadh time, whatever the device's clock zone: morning from 4 until noon, evening the rest
 const greet=()=>{const h=+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',hourCycle:'h23'}).format(new Date()),w=h>=4&&h<12?'صباح الخير':'مساء الخير';if($('hello').textContent!==w)$('hello').textContent=w};
 const draw=()=>{
@@ -1031,15 +1034,19 @@ $('cform').onsubmit=async e=>{
   toast('انضاف "'+k+'".');
 };
 $('clist').onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('input'))e.target.blur()};
+// a change arrives while the finger is still on the next button; redrawing then would swallow that tap
+const tapDone=()=>new Promise(r=>setTimeout(r,250));
 $('clist').onchange=async e=>{
   if(e.target.dataset.w){
     const n=e.target.dataset.w,w=cleanWords(e.target.value);
+    await tapDone();
     if(!await saveCats(cur.map(x=>x.n===n?{n:x.n,c:x.c,...(w.length&&{w})}:x)))return;
-    wordsFor='';draw();listCats();return toast('انحفظت الكلمات.');
+    if(wordsFor===n)wordsFor='';draw();if(!document.activeElement?.matches('#clist input'))listCats();return toast('انحفظت الكلمات.');
   }
   const i=e.target,old=i.dataset.c,n=i.value.trim(),was=nameOf(old);if(n===was)return i.value=was;
   const k=isSub(old)?parentOf(old)+SEP+n:n;
   if(!n||badName(n)||cur.some(x=>x.n===k)){i.value=was;return toast(!n?'اكتب اسم للتصنيف.':badName(n)?'شل علامة › من الاسم.':'هذا التصنيف موجود.')}
+  await tapDone();
   const move=x=>under(x,old)?k+x.slice(old.length):x,pairs=cur.filter(x=>under(x.n,old)).map(x=>[x.n,move(x.n)]);
   if(!await saveCats(cur.map(x=>({...x,n:move(x.n)}))))return i.value=was;
   if(fc)fc=move(fc);
