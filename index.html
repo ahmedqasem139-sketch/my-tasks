@@ -295,6 +295,8 @@ li:has(>.mid>.steps){align-items:flex-start}
 .steps [aria-pressed=true]{text-decoration:line-through;color:var(--soft)}
 .steps [aria-pressed=true] i{background:var(--act);border-color:var(--act);color:var(--onact)}
 .steps [aria-pressed=true] svg{display:block}
+.steps .pen{flex:none;width:44px;padding:0;justify-content:center;color:var(--soft)}.steps .pen svg{display:block;width:19px}
+.steps li:has(input){flex-wrap:wrap;gap:4px 8px;padding:4px 6px}.steps input{flex:1 1 180px;width:auto;min-width:0}.steps .ok,.steps .no{flex:none;width:auto;padding:0 10px;color:var(--act);font-weight:500}.steps .no{color:var(--soft)}
 .sl li{gap:8px;border:0;padding:3px 0}
 .sl [type=checkbox]{flex:none;width:22px;min-height:22px;accent-color:var(--act)}
 .sl button{flex:none;color:var(--late);padding:0 6px}
@@ -497,6 +499,7 @@ const THEMES={yellow:['بهجة','#a5e3ff,#b9f3dc 55%,#fff2a8','#f5fcff','#0a6eb
 const PERSON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8" r="4.200"/><path d="M3.500 21a8.500 7.500 0 0 1 17 0z"/></svg>';
 const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z"/></svg>';
 const BIN='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l.8 12.500h9.400L17.500 7M10 11v5M14 11v5"/></svg>';
+const PEN='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500"/></svg>';
 const TICK='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2 8 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
 let col=null,open=[],done=[],trash=[],ready=false,view='tasks',editing=null,undoFn=null,tt,shown=today(),downloads=null,audio=null,rang='',meta=null,saved=null,synced=false,cur=[],fc='',target=null,server=null,sortT=0,sorting=false,ordering=false,ordT=0,sortBtn=false,baseSteps='[]',restore=null,prof={name:'',color:'yellow',photo:''},pdoc=null,pready=false,photo='';
 const ordL=new Map(),shownSteps=new Set();
@@ -535,6 +538,7 @@ const strip=t=>{const {id,...d}=t;return d};
 
 const dot=n=>`<i class="dot" style="background:${PAL[(cur.find(x=>x.n===mainOf(n))?.c||0)%PAL.length]}"></i>`;
 const LATER='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M8 3v4M16 3v4M20 12V6.500a1.500 1.500 0 0 0-1.500-1.500h-13A1.500 1.500 0 0 0 4 6.500v12A1.500 1.500 0 0 0 5.500 20H11M21 17h-7m3-3-3 3 3 3"/></svg>';
+let sEd=null; // the small task being reworded in the list: {id,i,was,v}
 const row=(t,i,a,sortable,dated)=>{
   const now=today(),bits=[];
   if(t.done){if(t.doneOn)bits.push('أُنجزت '+(t.doneOn===now?'اليوم':fmt(t.doneOn,{day:'numeric',month:'long'})))}
@@ -544,7 +548,7 @@ const row=(t,i,a,sortable,dated)=>{
   if(t.rep&&REP[t.rep])bits.push(REP[t.rep]);
   const id=esc(t.id),n=esc(t.text),tag=t.cat?dot(t.cat)+esc(t.cat)+(bits.length?'، ':''):'',on=ordering&&sortable;
   const st=t.steps,openS=shownSteps.has(t.id)&&!on;
-  const steps=(st.length||t.note)&&!on?`<button class="stp" data-a="steps" data-id="${id}" aria-expanded="${openS}">${st.length?`${t.note?'التفاصيل والمهام':'المهام الصغيرة'}: ${st.filter(s=>s.d).length} من ${st.length}`:'التفاصيل'}</button>${openS?`${t.note?`<p class="nt">${esc(t.note)}</p>`:''}<ul class="steps">${st.map((s,k)=>`<li><button data-a="step" data-id="${id}" data-i="${k}" aria-pressed="${s.d}"><i>${TICK}</i>${esc(s.t)}</button></li>`).join('')}</ul>`:''}`:'';
+  const steps=(st.length||t.note)&&!on?`<button class="stp" data-a="steps" data-id="${id}" aria-expanded="${openS}">${st.length?`${t.note?'التفاصيل والمهام':'المهام الصغيرة'}: ${st.filter(s=>s.d).length} من ${st.length}`:'التفاصيل'}</button>${openS?`${t.note?`<p class="nt">${esc(t.note)}</p>`:''}<ul class="steps">${st.map((s,k)=>sEd&&sEd.id===t.id&&sEd.i===k&&sEd.was===s.t?`<li><input data-a="stin" data-id="${id}" data-i="${k}" value="${esc(sEd.v)}" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="نص المهمة الصغيرة"><button class="ok" data-a="stok" data-id="${id}">حفظ</button><button class="no" data-a="stno" data-id="${id}">إلغاء</button></li>`:`<li><button data-a="step" data-id="${id}" data-i="${k}" aria-pressed="${s.d}"><i>${TICK}</i>${esc(s.t)}</button><button class="pen" data-a="sted" data-id="${id}" data-i="${k}" title="تعديل" aria-label="تعديل: ${esc(s.t)}">${PEN}</button></li>`).join('')}</ul>`:''}`:'';
   const near=d=>a[i+d]&&!!a[i+d].star===!!t.star;
   const arrow=(k,d,ch,l)=>`<button class="mv" data-a="${k}" data-id="${id}" aria-label="${l}: ${n}"${near(d)?'':' disabled'}>${ch}</button>`;
   const end=on?arrow('up',-1,'↑','رفع')+arrow('dn',1,'↓','تنزيل'):t.done?'':(t.due&&t.due<=now?`<button class="later" data-a="later" data-id="${id}" title="أجّلها لبكرة" aria-label="أجّلها لبكرة: ${n}">${LATER}</button>`:'')+`<button class="star" data-a="star" data-id="${id}" aria-pressed="${!!t.star}" aria-label="من الأهم: ${n}">${STAR}</button>`;
@@ -680,8 +684,10 @@ const draw=()=>{
   else h=group('آخر المنجز',done.filter(ok));
   if(ordering&&!sortBtn){ordering=false;return draw()}
   const E={tasks:['ما عندك مهام','اكتب أول مهمة فوق واضغط إضافة.'],late:['ما عندك شي متأخر','كل مهامك في وقتها.'],done:['ما أنجزت شي بعد','المهام اللي تخلصها تظهر هنا.']}[view];
+  const caret=f?.dataset?.a==='stin'?[f.selectionStart,f.selectionEnd]:null;
   $('list').innerHTML=h||`<div class="empty"><strong>${q||c?'ما لقينا مهام مطابقة':E[0]}</strong>${q||c?'جرّب كلمة أو تصنيفًا ثانيًا.':E[1]}</div>`;
   if(fk)[...$('list').querySelectorAll('[data-a]')].find(e=>e.dataset.a===fk[0]&&e.dataset.id===fk[1]&&e.dataset.i===fk[2])?.focus({preventScroll:true});
+  if(caret&&document.activeElement?.dataset?.a==='stin')document.activeElement.setSelectionRange(...caret);
 };
 
 const beep=()=>{
@@ -739,6 +745,34 @@ const step=(t,b)=>{
     if(l[k].d&&($('toast').hidden||!undoFn))toast(left?'ممتاز! باقي من المهام الصغيرة: '+left:n.done?'ممتاز! خلصت كل المهام الصغيرة.':'ممتاز! خلصت كل المهام الصغيرة. علّم على المهمة نفسها إذا انتهت.');
   }));
 };
+// reword one small task in place; it shares the queue of the ticks so neither overwrites the other
+const focusStep=(a,id,i)=>[...$('list').querySelectorAll(`[data-a=${a}]`)].find(e=>e.dataset.id===id&&+e.dataset.i===i)?.focus({preventScroll:true});
+const stepSave=async()=>{
+  const e=sEd;if(!e)return true;
+  const v=e.v.trim();
+  if(!v){toast('اكتب نص المهمة الصغيرة.');focusStep('stin',e.id,e.i);return false}
+  let ok=true,lost=false;
+  if(v!==e.was){
+    await(chain[e.id]=(chain[e.id]||Promise.resolve()).then(async()=>{ok=await run('step'+e.id,async()=>{
+      const n=find(e.id);if(n?.steps[e.i]?.t!==e.was){lost=true;return}
+      await col.doc(e.id).update({steps:n.steps.map((s,i)=>i===e.i?{t:v,d:s.d}:{...s})});
+    })}));
+    if(!ok)return false;
+    toast(lost?'هذي المهمة الصغيرة تغيرت من جهاز ثاني. حاول مرة ثانية.':'انحفظ التعديل.');
+  }
+  if(sEd===e)sEd=null;
+  draw();return true;
+};
+const stepEdit=async(t,b)=>{
+  const i=+b.dataset.i,was=t.steps[i]?.t;if(!was||!await stepSave())return;
+  sEd={id:t.id,i,was,v:was};draw();focusStep('stin',t.id,i);
+};
+const stepDrop=()=>{const e=sEd;sEd=null;draw();if(e)focusStep('sted',e.id,e.i)};
+$('list').addEventListener('input',e=>{if(sEd&&e.target.dataset.a==='stin')sEd.v=e.target.value});
+$('list').addEventListener('keydown',e=>{
+  if(e.target.dataset.a!=='stin'||e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();stepSave()}else if(e.key==='Escape'){e.preventDefault();stepDrop()}
+});
 const saveOrd=async()=>{
   clearTimeout(ordT);
   if(busy.has('ord')){ordT=setTimeout(saveOrd,300);return}
@@ -937,7 +971,7 @@ $('list').onclick=e=>{
   if(b?.dataset.a==='alltoday')return allToday();
   const t=b&&find(b.dataset.id);if(!t)return;
   ({
-    tick,star,later,step,rm:t=>rm(t),edit:t=>showEdit(t),up:t=>shift(t,-1),dn:t=>shift(t,1),
+    tick,star,later,step,sted:stepEdit,stok:stepSave,stno:stepDrop,stin:()=>{},rm:t=>rm(t),edit:t=>showEdit(t),up:t=>shift(t,-1),dn:t=>shift(t,1),
     steps:t=>{shownSteps.has(t.id)?shownSteps.delete(t.id):shownSteps.add(t.id);draw()}
   })[b.dataset.a](t,b);
 };
