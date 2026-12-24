@@ -215,6 +215,7 @@ input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius
 :focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .main{background:var(--act);color:var(--onact);font-weight:700}
 #add>div:first-child{display:flex;gap:8px}
+.auto{border-color:var(--act);box-shadow:0 0 0 1px var(--act)}.auto #cat{color:var(--act);font-weight:700}
 #text{min-height:54px;font-size:18px;flex:1}
 .opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .opts>*{flex:1 1 150px}
@@ -920,6 +921,32 @@ for(const i of document.querySelectorAll('input[type=date]')){
 }
 $('rep').innerHTML=$('erep').innerHTML=opts(Object.entries(REP),'');
 $('when').onchange=()=>{$('tl').hidden=$('el').hidden=$('when').value==='none';$('date').hidden=$('when').value!=='pick';if(!$('date').hidden&&!$('date').value)$('date').value=plus(today(),1)};
+// while a new task is typed its category is picked from the words; nothing is saved until the form is sent
+const WORDS=['تحويل تحويلات تحويله حول احول نحول يحول حوله حواله حوالات','سداد سدادات سدد اسدد نسدد يسدد تسديد دفع ادفع ندفع فاتوره فواتير','عمل اعمال شغل اشغال دوام'].map(s=>s.split(' '));
+const forms=w=>[w,w.replace(/^[وف]/,''),w.replace(/^[وف]?([بك]?ال|لل)/,''),w.replace(/^[وف]?[بل]/,'')].filter((x,i,a)=>x.length>2&&a.indexOf(x)===i);
+const keysOf=w=>{const f=forms(w),g=WORDS.findIndex(l=>f.some(x=>l.includes(x)));return g>=0?['#'+g]:f.map(x=>x.replace(/(ات|ه)$/,'')).filter(x=>x.length>2)};
+const wordsOf=s=>plain(s).split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2&&!/^(ال)?(مهام|مهمه)$/.test(w));
+const guessCat=text=>{
+  const c=cur.map(x=>{const w=wordsOf(nameOf(x.n));return{n:x.n,size:w.length,k:w.flatMap(keysOf)}}).sort((a,b)=>a.size-b.size);
+  let weak='';
+  for(const w of wordsOf(text)){
+    const k=keysOf(w),hit=c.find(x=>x.k.some(y=>k.includes(y)));if(!hit)continue;
+    if(k[0]!=='#2')return hit.n; // "work" is a common word, so any other match wins over it
+    weak=weak||hit.n;
+  }
+  return weak;
+};
+let autoCat=null,ownCat=false; // autoCat: what was chosen before the pick; ownCat: the person chose by hand
+const pickCat=()=>{
+  const s=$('cat'),text=$('text').value;
+  if(!text.trim())ownCat=false;
+  const g=ownCat?'':guessCat(text);
+  if(g){autoCat??={was:s.value};s.value=g}
+  else if(autoCat){if(!ownCat)s.value=autoCat.was;autoCat=null}
+  s.parentNode.classList.toggle('auto',!!autoCat);
+};
+$('text').addEventListener('input',pickCat);
+$('cat').addEventListener('change',()=>{ownCat=true;pickCat()});
 $('add').onsubmit=async e=>{
   e.preventDefault();
   const text=$('text').value.trim();if(!text)return $('text').focus();
@@ -932,9 +959,9 @@ $('add').onsubmit=async e=>{
   if(end===due)end='';
   const note=$('anote').value.trim(),steps=readSteps('asteps','anew');
   $('text').value=$('anote').value=$('anew').value='';drawSteps([],'asteps');
-  const seen=seenFor({due,time}),cat=$('cat').value;
+  const seen=seenFor({due,time}),cat=$('cat').value;ownCat=false;pickCat();
   const ok=await run('add',()=>col.doc().set({text,note,due,end,len:end?gap(due,end):0,time,seen,snooze:0,rep,day:due?day(due).getDate():0,cat,steps,orig:'',ord:0,star:false,done:false,doneOn:'',doneAt:0,nextId:'',at:Date.now()}));
-  if(!ok){if(!$('text').value&&!draftA()){$('text').value=text;$('anote').value=note;drawSteps(steps,'asteps')}return}
+  if(!ok){if(!$('text').value&&!draftA()){$('text').value=text;$('anote').value=note;drawSteps(steps,'asteps');pickCat()}return}
   $('rep').value='';$('time').value='';$('end').value='';
   if(fc&&!under(cat,fc)){fc='';draw()}
   if(seen)return toast('انضافت، لكن وقت التذكير فات.');
@@ -947,7 +974,7 @@ $('chips').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='manage')return openCats();
   if(b.id==='addsub')return openCats(null,fc);
-  fc=b.dataset.c;$('cat').value=fc;draw();
+  fc=b.dataset.c;$('cat').value=fc;autoCat=null;draw();pickCat();
 };
 for(const s of [$('cat'),$('ecat')]){
   s.onfocus=()=>{if(s.value!==NEW)s.dataset.was=s.value};
