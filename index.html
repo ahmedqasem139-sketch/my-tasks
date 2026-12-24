@@ -248,7 +248,8 @@ nav span{font-size:14px;margin-inline-start:4px}
 small .dot{margin-inline-end:5px}
 #cform{margin-bottom:12px}
 #cform div{display:flex;gap:8px;margin-top:8px}
-#cform input{flex:1}
+#cform input{flex:1}#cmatch{margin:8px 0 0;color:var(--act)}
+#clist li:has(.cw){flex-wrap:wrap}#clist .cw{flex:1 0 100%;order:9;min-height:36px;text-align:start;font-size:14px;color:var(--soft);padding:2px 6px;overflow-wrap:anywhere}#clist input.cw{color:var(--ink);border-color:var(--act)}
 #clist li{gap:8px}
 #clist input{flex:1}
 #clist button{flex:none;padding:0 8px}
@@ -439,7 +440,7 @@ input[type=date].blank:not(.typing)::-webkit-datetime-edit{opacity:0}
 </dialog>
 <dialog id="cdlg" aria-labelledby="ct">
   <h2 id="ct">تصنيفاتي</h2>
-  <form id="cform"><select id="cpar" aria-label="نوع التصنيف الجديد"></select><div><input id="cnew" aria-label="اسم التصنيف الجديد" placeholder="اسم التصنيف" maxlength="40" autocomplete="off"><button class="main">إضافة</button></div></form>
+  <form id="cform"><select id="cpar" aria-label="نوع التصنيف الجديد"></select><div><input id="cnew" aria-label="اسم التصنيف الجديد" placeholder="اسم التصنيف" maxlength="40" autocomplete="off"><button class="main">إضافة</button></div><div><input id="cwords" aria-label="كلمات إضافية توديها لهذا التصنيف" placeholder="كلمات إضافية (اختياري): شعار، بروشور" maxlength="300" autocomplete="off"></div><p class="hint" id="cmatch" role="status" hidden></p></form>
   <p class="hint" id="chint">لتغيير اسم، عدّله هنا مباشرة. الحذف يحذف التصنيف وفروعه، وتنتقل المهام للتصنيف اللي فوقه، أو تبقى بدون تصنيف إذا كان رئيسي.</p>
   <button type="button" id="csort">تغيير الترتيب</button>
   <ul id="clist"></ul>
@@ -622,6 +623,7 @@ const fill=(s,v)=>{
   s.value=v===NEW?'':v||'';
 };
 const parents=v=>{$('cpar').innerHTML=opts([['','تصنيف رئيسي'],...cur.filter(x=>level(x.n)<MAX).map(x=>[x.n,'فرعي تحت: '+x.n])],'');$('cpar').value=v||'';if(!$('cpar').value)$('cpar').value=''};
+let wordsFor=''; // the category whose extra words are being edited
 const listCats=()=>{
   parents($('cpar').value);
   $('cform').hidden=$('chint').hidden=sorting;
@@ -634,7 +636,7 @@ const listCats=()=>{
     }).join('');
     return;
   }
-  $('clist').innerHTML=cur.map(x=>{const k=esc(x.n),n=esc(nameOf(x.n)),s=isSub(x.n);return `<li style="padding-inline-start:${(level(x.n)-1)*14}px">${dot(x.n)}<input data-c="${k}" value="${n}" maxlength="40" aria-label="${s?'اسم التصنيف الفرعي':'اسم التصنيف الرئيسي'}">${level(x.n)>=MAX?'':`<button type="button" data-p="${k}" aria-label="إضافة فرعي تحت ${n}">+ فرعي</button>`}<button type="button" data-x="${k}" aria-label="حذف ${k}">حذف</button></li>`}).join('');
+  $('clist').innerHTML=cur.map(x=>{const k=esc(x.n),n=esc(nameOf(x.n)),s=isSub(x.n);return `<li style="padding-inline-start:${(level(x.n)-1)*14}px">${dot(x.n)}<input data-c="${k}" value="${n}" maxlength="40" aria-label="${s?'اسم التصنيف الفرعي':'اسم التصنيف الرئيسي'}">${level(x.n)>=MAX?'':`<button type="button" data-p="${k}" aria-label="إضافة فرعي تحت ${n}">+ فرعي</button>`}<button type="button" data-x="${k}" aria-label="حذف ${k}">حذف</button>${wordsFor===x.n?`<input class="cw" data-w="${k}" value="${esc((x.w||[]).join('، '))}" maxlength="300" placeholder="كلمات إضافية، وافصل بينها بفاصلة" aria-label="كلمات إضافية لتصنيف ${n}">`:`<button type="button" class="cw" data-ws="${k}" aria-label="تعديل الكلمات المطابقة لتصنيف ${n}">الكلمات: ${esc(showWords(x))} ✎</button>`}</li>`}).join('');
 };
 const saveCats=async list=>{
   if(!synced){toast('انتظر لين تتحمل تصنيفاتك وحاول مرة ثانية.');return false}
@@ -667,7 +669,7 @@ const retag=async(pairs,moved=[])=>{
   return moved;
 };
 const badName=n=>n===NEW||n.includes('›');
-const openCats=(t,p)=>{target=t||null;$('cnew').value='';sorting=false;if(!$('cdlg').open)$('cdlg').showModal();parents(p);listCats();$('cnew').focus()};
+const openCats=(t,p)=>{target=t||null;wordsFor='';$('cnew').value=$('cwords').value='';newWords();sorting=false;if(!$('cdlg').open)$('cdlg').showModal();parents(p);listCats();$('cnew').focus()};
 // always Riyadh time, whatever the device's clock zone: morning from 4 until noon, evening the rest
 const greet=()=>{const h=+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',hour:'2-digit',hourCycle:'h23'}).format(new Date()),w=h>=4&&h<12?'صباح الخير':'مساء الخير';if($('hello').textContent!==w)$('hello').textContent=w};
 const draw=()=>{
@@ -926,16 +928,37 @@ const WORDS=['تحويل تحويلات تحويله حول احول نحول ي
 const forms=w=>[w,w.replace(/^[وف]/,''),w.replace(/^[وف]?([بك]?ال|لل)/,''),w.replace(/^[وف]?[بل]/,'')].filter((x,i,a)=>x.length>2&&a.indexOf(x)===i);
 const keysOf=w=>{const f=forms(w),g=WORDS.findIndex(l=>f.some(x=>l.includes(x)));return g>=0?['#'+g]:f.map(x=>x.replace(/(ات|ه)$/,'')).filter(x=>x.length>2)};
 const wordsOf=s=>plain(s).split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2&&!/^(ال)?(مهام|مهمه)$/.test(w));
-const guessCat=text=>{
-  const c=cur.map(x=>{const w=wordsOf(nameOf(x.n));return{n:x.n,size:w.length,k:w.flatMap(keysOf)}}).sort((a,b)=>a.size-b.size);
-  let weak='';
-  for(const w of wordsOf(text)){
-    const k=keysOf(w),hit=c.find(x=>x.k.some(y=>k.includes(y)));if(!hit)continue;
-    if(k[0]!=='#2')return hit.n; // "work" is a common word, so any other match wins over it
-    weak=weak||hit.n;
-  }
-  return weak;
+// the consonants two forms of one word share: تصاميم and تصميم, فواتير and فاتورة
+const rootsOf=w=>[w,w.replace(/^[وف]?([بك]?ال|لل)/,'')].map(x=>x.replace(/(ات|ه)$/,'').replace(/[اويء]/g,'')).filter(x=>x.length>2);
+const share=(a,b)=>a.some(x=>b.includes(x));
+// how surely a typed word points to a category: 4 its own extra word, 3 its name, 2 another form of either, 1 only a word for "work"
+const fit=(w,x)=>{
+  const f=forms(w),k=keysOf(w),work=k[0]==='#2',names=wordsOf(nameOf(x.n)),extra=(x.w||[]).map(plain);
+  if(extra.some(y=>share(forms(y),f)))return 4;
+  if(names.some(y=>share(keysOf(y),k)))return work?1:3;
+  if(k[0][0]==='#')return 0;
+  return extra.some(y=>share(keysOf(y),k))||[...names,...extra].some(y=>share(rootsOf(y),rootsOf(w)))?2:0;
 };
+const guessCat=text=>{
+  const c=cur.slice().sort((a,b)=>wordsOf(nameOf(a.n)).length-wordsOf(nameOf(b.n)).length);
+  let best=0,n='';
+  for(const w of wordsOf(text))for(const x of c){const s=fit(w,x);if(s>best){best=s;n=x.n}}
+  return n;
+};
+const cleanWords=l=>(Array.isArray(l)?l:String(l||'').split(/[^\p{L}\p{N}]+/u)).map(x=>String(x).trim().slice(0,30)).filter((x,i,a)=>x.length>2&&a.indexOf(x)===i).slice(0,30);
+// the words shown for a category: its own, the known ones beside them, and forms already used in the tasks
+const SHOW=[['تحويل','حوالة'],['سداد','دفع','فاتورة'],['عمل','شغل']];
+const showWords=x=>{
+  const raw=s=>String(s||'').split(/[^\p{L}\p{N}]+/u).filter(w=>wordsOf(w).length),out=[],seen=new Set();
+  const put=w=>{const k=plain(w).replace(/^و?ال/,'');if(out.length<10&&!seen.has(k)){seen.add(k);out.push(w)}};
+  const names=raw(nameOf(x.n));
+  names.map(w=>w.replace(/^و(?=ال)/,'')).forEach(put);(x.w||[]).forEach(put);
+  for(const w of names){const k=keysOf(plain(w))[0]||'';if(k[0]==='#')SHOW[k.slice(1)].forEach(put)}
+  for(const t of [...open,...done])raw(t.text).filter(w=>fit(plain(w),x)).forEach(put);
+  return out.join('، ');
+};
+const newWords=()=>{const n=$('cnew').value.trim(),l=n?showWords({n,w:cleanWords($('cwords').value)}):'';$('cmatch').hidden=!l;$('cmatch').textContent=l?'يختاره لك إذا كتبت: '+l+'، وما يشبهها.':''};
+$('cform').addEventListener('input',newWords);
 let autoCat=null,ownCat=false; // autoCat: what was chosen before the pick; ownCat: the person chose by hand
 const pickCat=()=>{
   const s=$('cat'),text=$('text').value;
@@ -986,14 +1009,20 @@ $('cform').onsubmit=async e=>{
   if(badName(n))return toast('شل علامة › من الاسم.');
   if(cur.some(x=>x.n===k))return toast('هذا التصنيف موجود.');
   if(cur.length>=100)return toast('وصلت الحد، 100 تصنيف. احذف واحد أول.');
-  if(!await saveCats([...cur,{n:k,c:p?0:freeColour()}]))return;
-  $('cnew').value='';
+  const w=cleanWords($('cwords').value);
+  if(!await saveCats([...cur,{n:k,c:p?0:freeColour(),...(w.length&&{w})}]))return;
+  $('cnew').value=$('cwords').value='';newWords();
   if(target){fill(target,k);target.dataset.was=k;target=null;$('cdlg').close()}
   else{listCats();$('cnew').focus()}
   toast('انضاف "'+k+'".');
 };
 $('clist').onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('input'))e.target.blur()};
 $('clist').onchange=async e=>{
+  if(e.target.dataset.w){
+    const n=e.target.dataset.w,w=cleanWords(e.target.value);
+    if(!await saveCats(cur.map(x=>x.n===n?{n:x.n,c:x.c,...(w.length&&{w})}:x)))return;
+    wordsFor='';draw();listCats();return toast('انحفظت الكلمات.');
+  }
   const i=e.target,old=i.dataset.c,n=i.value.trim(),was=nameOf(old);if(n===was)return i.value=was;
   const k=isSub(old)?parentOf(old)+SEP+n:n;
   if(!n||badName(n)||cur.some(x=>x.n===k)){i.value=was;return toast(!n?'اكتب اسم للتصنيف.':badName(n)?'شل علامة › من الاسم.':'هذا التصنيف موجود.')}
@@ -1008,6 +1037,7 @@ $('clist').onchange=async e=>{
 $('clist').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.mv)return move(b.dataset.k,+b.dataset.mv);
+  if(b.dataset.ws){wordsFor=b.dataset.ws;listCats();return $('clist').querySelector('[data-w]')?.focus()}
   if(b.dataset.p){parents(b.dataset.p);return $('cnew').focus()}
   const n=b.dataset.x,before=cur.slice(),gone=before.filter(x=>under(x.n,n)),to=parentOf(n);if(!gone.length)return;
   if(!await saveCats(before.filter(x=>!under(x.n,n))))return;
@@ -1125,7 +1155,7 @@ $('bfile').onchange=async()=>{
   try{
     const have=new Set((await everything()).map(t=>t.id)),ids=new Set();
     const tasks=d.tasks.filter(x=>x&&typeof x==='object'&&/^[\w~-]{1,100}$/.test(x.id)&&!have.has(x.id)&&!ids.has(x.id)&&ids.add(x.id)).map(x=>[x.id,cleanTask(x)]).filter(x=>x[1].text);
-    const names=new Set(cur.map(x=>x.n)),cs=(Array.isArray(d.cats)?d.cats:[]).filter(x=>x&&typeof x.n==='string'&&x.n.trim()&&x.n.length<=220&&level(x.n)<=MAX&&!names.has(x.n)&&names.add(x.n)).map(x=>({n:x.n,c:Math.abs(Math.trunc(num(x.c)))})).slice(0,Math.max(0,100-cur.length));
+    const names=new Set(cur.map(x=>x.n)),cs=(Array.isArray(d.cats)?d.cats:[]).filter(x=>x&&typeof x.n==='string'&&x.n.trim()&&x.n.length<=220&&level(x.n)<=MAX&&!names.has(x.n)&&names.add(x.n)).map(x=>{const w=cleanWords(x.w);return{n:x.n,c:Math.abs(Math.trunc(num(x.c))),...(w.length&&{w})}}).slice(0,Math.max(0,100-cur.length));
     if(!tasks.length&&!cs.length)return bnote('كل اللي في النسخة موجود عندك، ما فيه شي ناقص.');
     restore={tasks,cs};
     bnote('بنضيف الناقص فقط. المهام: '+tasks.length+'، التصنيفات: '+cs.length+'. مهامك الحالية ما تتغير، واللي في سلة المحذوفات يبقى فيها.',true);
@@ -1217,7 +1247,7 @@ const start=async s=>{
   meta=db.doc('settings/cats');
   meta.onSnapshot(s=>{
     const l=s.data()?.list;
-    if(Array.isArray(l))server=l.filter(x=>x&&typeof x.n==='string'&&x.n).map(x=>({n:x.n,c:Math.abs(Math.trunc(Number(x.c)))||0}));
+    if(Array.isArray(l))server=l.filter(x=>x&&typeof x.n==='string'&&x.n).map(x=>{const w=cleanWords(x.w);return{n:x.n,c:Math.abs(Math.trunc(Number(x.c)))||0,...(w.length&&{w})}});
     else if(!s.metadata.fromCache)server=null;
     if(!sortT)saved=server;
     if(!s.metadata.fromCache)synced=true;
