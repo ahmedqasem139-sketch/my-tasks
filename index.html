@@ -4,33 +4,54 @@
 <meta charset="utf-8">
 <title>مهامي اليومية</title>
 <meta name="robots" content="noindex">
+<script src="supabase.js"></script>
 <script>
-// Local storage layer: tasks are kept in this browser only.
+// Tasks live in Supabase, one private set per account. The key below is the public browser key:
+// row level security in the database is what keeps each account's rows private.
 (()=>{
-const P='mahami:',L=new Set(),LS=localStorage;
-LS.setItem(P+'~probe','1');LS.removeItem(P+'~probe');
-const err=(code)=>Object.assign(new Error(code),{code});
-const read=p=>{const v=LS.getItem(P+p);if(v===null)return null;try{return JSON.parse(v)}catch{return null}};
-let queued=false;
-const ping=()=>{if(queued)return;queued=true;setTimeout(()=>{queued=false;for(const f of [...L])f()})};
-const write=(p,v)=>{try{LS.setItem(P+p,JSON.stringify(v))}catch{throw err('quota_exceeded')}ping()};
-const listen=(get,cb)=>{let last;const f=()=>{const s=get(),k=JSON.stringify(s.key);if(k!==last){last=k;cb(s)}};L.add(f);setTimeout(f);return()=>L.delete(f)};
+const URL_='https://imfpiohmqtkwhtfqpvfz.supabase.co',KEY='sb_publishable_YM0OLb-hUTZwbi-6w8SKVA_6p5bQ9yJ',OLD='mahami:';
+const $=i=>document.getElementById(i);
+const sb=supabase.createClient(URL_,KEY);
+const err=c=>Object.assign(new Error(c),{code:c});
 const META={fromCache:false,hasPendingWrites:false};
+const L=new Set(),rows=new Map(),gone=new Map(); // path -> {d,ts}; gone keeps the time of a delete
+let uid=null,queued=false,wrote=0,loadedAt=0,ready;
+const opened=new Promise(r=>ready=r);
+const ping=()=>{if(queued)return;queued=true;setTimeout(()=>{queued=false;for(const f of [...L])f()})};
+const ms=s=>Date.parse(s)||0;
+const put=(p,d,ts)=>{if(ts<(rows.get(p)?.ts||0)||ts<(gone.get(p)||0))return;gone.delete(p);rows.set(p,{d,ts});ping()};
+const drop=(p,ts)=>{if(ts<(rows.get(p)?.ts||0))return;rows.delete(p);gone.set(p,ts);ping()};
+const chk=r=>{if(r.error)throw r.error;return r.data};
+const load=async()=>{
+  const n=wrote,seen=new Map();
+  for(let i=0;;i+=1000){
+    const d=chk(await sb.from('docs').select('path,data,updated_at').order('path').range(i,i+999));
+    for(const r of d)seen.set(r.path,r);
+    if(d.length<1000)break;
+  }
+  if(n!==wrote)return load();
+  for(const p of [...rows.keys()])if(!seen.has(p))rows.delete(p);
+  for(const r of seen.values())put(r.path,r.data,ms(r.updated_at));
+  loadedAt=Date.now();ping();
+};
+const set=async(p,v)=>{wrote++;const r=chk(await sb.from('docs').upsert({user_id:uid,path:p,data:v},{onConflict:'user_id,path'}).select('updated_at').single());wrote++;put(p,v,ms(r.updated_at))};
+const patch=async(p,v)=>{
+  wrote++;const t=chk(await sb.rpc('patch_doc',{p,d:v}));wrote++;
+  if(!t){rows.delete(p);ping();throw err('not_found')}
+  put(p,{...rows.get(p)?.d,...v},ms(t));
+};
+const del=async p=>{wrote++;chk(await sb.from('docs').delete().eq('user_id',uid).eq('path',p));wrote++;const t=rows.get(p)?.ts||0;drop(p,t)};
+const listen=(get,cb)=>{let last;const f=()=>{const s=get(),k=JSON.stringify(s.key);if(k!==last){last=k;cb(s)}};L.add(f);setTimeout(f);return()=>L.delete(f)};
 const docRef=p=>{
-  const get=()=>{const v=read(p);return{id:p.split('/').pop(),exists:v!==null,data:()=>v===null?undefined:v,metadata:META,key:v}};
-  return{id:p.split('/').pop(),
-    get:async()=>get(),set:async v=>write(p,v),
-    update:async v=>{const o=read(p);if(o===null)throw err('not_found');write(p,{...o,...v})},
-    delete:async()=>{LS.removeItem(P+p);ping()},
-    onSnapshot:cb=>listen(get,cb)};
+  const id=p.split('/').pop(),get=()=>{const r=rows.get(p);return{id,exists:!!r,data:()=>r?.d,metadata:META,key:r?.d??null}};
+  return{id,get:async()=>get(),set:v=>set(p,v),update:v=>patch(p,v),delete:()=>del(p),onSnapshot:cb=>listen(get,cb)};
 };
 const query=(c,ops)=>{
   const get=()=>{
-    let a=[];const pre=P+c+'/';
-    for(let i=0;i<LS.length;i++){const k=LS.key(i);if(k.startsWith(pre)){const v=read(k.slice(P.length));if(v)a.push([k.slice(pre.length),v])}}
+    const pre=c+'/';let a=[...rows].filter(([p])=>p.startsWith(pre)).map(([p,r])=>[p.slice(pre.length),r.d]);
     a.sort((x,y)=>x[0]<y[0]?-1:1);
     for(const [t,f,x,y] of ops){
-      if(t==='where')a=a.filter(([,v])=>x==='=='?v[f]===y:x==='>'?v[f]>y:x==='<'?v[f]<y:false);
+      if(t==='where')a=a.filter(([,v])=>x==='=='?v[f]===y:x==='>'?v[f]>y:false);
       else if(t==='order')a.sort((p,q)=>((p[1][f]>q[1][f])-(p[1][f]<q[1][f]))*(x==='desc'?-1:1));
       else a=a.slice(0,f);
     }
@@ -45,9 +66,63 @@ const downloads={save:async({filename,data})=>{
   const u=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.ics')?'text/calendar':'application/json'})),a=document.createElement('a');
   a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);
 }};
-addEventListener('storage',ping);
-navigator.storage?.persist?.().catch(()=>{});
-window.claude={use:async n=>({db,downloads})[n]??null};
+window.claude={use:async n=>n==='downloads'?downloads:n==='db'?opened.then(()=>db):null};
+
+// tasks saved in this browser before accounts existed move up once; nothing on the server is overwritten
+const adopt=async()=>{
+  const l=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(OLD))l.push(k)}}catch{return}
+  const up=l.map(k=>{try{return{user_id:uid,path:k.slice(OLD.length),data:JSON.parse(localStorage.getItem(k))}}catch{return null}}).filter(r=>r?.data&&typeof r.data==='object');
+  for(let i=0;i<up.length;i+=200)chk(await sb.from('docs').upsert(up.slice(i,i+200),{onConflict:'user_id,path',ignoreDuplicates:true}));
+  for(const k of l)localStorage.removeItem(k);
+};
+const live=()=>sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},e=>{
+  if(e.eventType==='DELETE'){if(e.old.user_id===uid)drop(e.old.path,ms(e.commit_timestamp))}
+  else if(e.new.data)put(e.new.path,e.new.data,ms(e.new.updated_at));else load().catch(()=>{});
+}).subscribe(s=>{if(s==='SUBSCRIBED'&&Date.now()-loadedAt>3000)load().catch(()=>{})});
+const fresh=()=>{if(uid&&!document.hidden&&Date.now()-loadedAt>5000)load().catch(()=>{})};
+document.addEventListener('visibilitychange',fresh);addEventListener('online',fresh);setInterval(fresh,60000);
+
+const say=(m,bad)=>{$('gmsg').textContent=m;$('gmsg').className=bad?'bad':''};
+let mode='in';
+const TXT={in:['سجّل دخولك','دخول'],up:['حساب جديد','إنشاء الحساب'],new:['كلمة سر جديدة','حفظ']};
+const show=m=>{mode=m;say('');$('gt').textContent=TXT[m][0];$('ggo').textContent=TXT[m][1];
+  $('gmail').parentNode.hidden=m==='new';$('gmail').required=m!=='new';$('gswap').hidden=$('glost').hidden=m==='new';
+  $('glost').hidden=m!=='in';$('gswap').textContent=m==='in'?'ما عندي حساب':'عندي حساب';$('gpass').autocomplete=m==='in'?'current-password':'new-password';$('gate').hidden=false;$('gform').hidden=false};
+const why=e=>{const c=e?.code||'';return c==='invalid_credentials'?'الإيميل أو كلمة السر غير صحيحة.':c==='email_not_confirmed'?'أكّد إيميلك أول من الرسالة اللي وصلتك.':c==='signup_disabled'?'إنشاء الحسابات مقفل في هذا الموقع.':c==='weak_password'?'كلمة السر ضعيفة. اختر أطول منها.':c==='user_already_exists'?'هذا الإيميل عنده حساب. سجّل دخولك.':/rate_limit/.test(c)?'محاولات كثيرة. انتظر شوي وحاول.':'ما قدرنا نوصل للخدمة. تأكد من الاتصال وحاول مرة ثانية.'};
+const enter=async s=>{
+  if(uid)return;uid=s.user.id;
+  $('gate').hidden=false;$('gform').hidden=true;say('جاري تحميل مهامك…');
+  try{await adopt();await load();live();$('gate').hidden=true;ready()}
+  catch(e){uid=null;say('ما قدرنا نحمّل مهامك. تأكد من الاتصال، ثم أعد فتح الصفحة.',true)}
+};
+addEventListener('DOMContentLoaded',()=>{
+  const back=location.origin+location.pathname;
+  let recovering=false;
+  $('gform').onsubmit=async e=>{
+    e.preventDefault();$('ggo').disabled=true;say('لحظة…');
+    const email=$('gmail').value.trim(),password=$('gpass').value;
+    try{
+      if(mode==='new'){chk(await sb.auth.updateUser({password}));recovering=false;const {data}=await sb.auth.getSession();await enter(data.session)}
+      else if(mode==='up'){const d=chk(await sb.auth.signUp({email,password,options:{emailRedirectTo:back}}));if(d.session)await enter(d.session);else{show('in');say('أرسلنا لك رسالة تأكيد. افتح الرابط اللي فيها، وبعدها سجّل دخولك.')}}
+      else await enter(chk(await sb.auth.signInWithPassword({email,password})).session);
+      $('gpass').value='';
+    }catch(x){say(why(x),true)}finally{$('ggo').disabled=false}
+  };
+  $('gswap').onclick=()=>show(mode==='in'?'up':'in');
+  $('glost').onclick=async()=>{
+    if(!$('gmail').reportValidity())return;
+    const {error}=await sb.auth.resetPasswordForEmail($('gmail').value.trim(),{redirectTo:back});
+    say(error?why(error):'إذا الإيميل مسجّل، بتوصلك رسالة لتغيير كلمة السر.',!!error);
+  };
+  $('gout').onclick=async()=>{await sb.auth.signOut({scope:'local'});location.reload()};
+  sb.auth.onAuthStateChange((ev,s)=>setTimeout(()=>{
+    if(ev==='PASSWORD_RECOVERY'){recovering=true;return show('new')}
+    if(ev==='SIGNED_OUT'&&uid)return location.reload();
+    if(recovering)return;
+    if(s)enter(s);else if(ev==='INITIAL_SESSION')show('in');
+  }));
+});
 })();
 </script>
 <meta name="description" content="قائمة مهام شخصية بالعربية. تضيف مهمة بسرعة وتحدد لها موعدًا ووقت تذكير وتصنيفًا وتكرارًا، وتكتب تفاصيلها وتقسمها لمهام صغيرة تعلّم عليها، وتأجلها لبكرة، وترتبها، وتضيفها لتقويم جهازك، وتنزل نسخة احتياطية، وتتابعها في: المهام مفروزة حسب التاريخ، المتأخرة، والمنجز. تسوي تصنيفات رئيسية وفرعية بعدة مستويات بنفسك وترتبها وتعرض مهام كل تصنيف بضغطة. تضيف اسمك وصورتك وتختار لون الصفحة. رأس ملون وقائمة بسيطة تعمل على الجوال والكمبيوتر. Personal Arabic to-do list, task tracker, daily planner.">
@@ -224,9 +299,26 @@ main{padding-bottom:110px}
   .who .face{width:72px;height:72px}
   .who button{padding:0 10px;font-size:14px}
 }
+#gate{position:fixed;inset:0;z-index:9;background:var(--top);display:grid;place-items:center;padding:20px;overflow:auto}
+#gate>div{width:min(400px,100%);background:var(--bg);border-radius:14px;padding:24px}
+#gate h2{margin:0 0 14px;font-size:26px}
+#gate .main,#gate .alt{width:100%}#gate .alt{color:var(--act);font-weight:500}
+#gmsg{margin:0;overflow-wrap:anywhere}#gmsg.bad{color:var(--late)}#gmsg:not(:empty){margin-top:10px}
+#gout{color:var(--late);width:100%;margin-top:14px;border:1px solid var(--line)}
 </style>
 </head>
 <body>
+<div id="gate"><div>
+  <form id="gform" hidden>
+    <h2 id="gt">سجّل دخولك</h2>
+    <label>الإيميل<input id="gmail" type="email" required autocomplete="username" dir="ltr"></label>
+    <label>كلمة السر<input id="gpass" type="password" required minlength="8" autocomplete="current-password" dir="ltr"></label>
+    <button class="main" id="ggo">دخول</button>
+    <button type="button" class="alt" id="gswap">ما عندي حساب</button>
+    <button type="button" class="alt" id="glost">نسيت كلمة السر</button>
+  </form>
+  <p id="gmsg" role="status">جاري الفتح…</p>
+</div></div>
 <header>
   <div class="top"><div class="hey"><p id="hi" hidden></p><h1 id="day">اليوم</h1></div><button type="button" class="face" id="me" aria-label="هويتي: الاسم والصورة واللون" title="هويتي"></button></div>
   <p id="sum">جاري تحميل مهامك…</p>
@@ -278,7 +370,7 @@ main{padding-bottom:110px}
 </dialog>
 <dialog id="bdlg" aria-labelledby="bt">
   <h2 id="bt">نسخة احتياطية</h2>
-  <p>مهامك محفوظة في هذا المتصفح فقط. نزّل نسخة كل فترة، واستخدمها لنقل مهامك لجهاز ثاني.</p>
+  <p>مهامك تتزامن بين أجهزتك. نزّل نسخة كل فترة واحتفظ فيها للاحتياط.</p>
   <button type="button" class="main" id="bsave">نزّل نسخة</button>
   <label>استرجع من نسخة سابقة<input type="file" id="bfile" accept=".json,application/json"></label>
   <div id="bsum" role="status" hidden><p id="bmsg"></p><button type="button" class="main" id="bdo">استرجع</button></div>
@@ -292,6 +384,7 @@ main{padding-bottom:110px}
     <label>الاسم<input id="pname" maxlength="30" autocomplete="off" placeholder="الاسم اللي يطلع في الصفحة"></label>
     <fieldset><legend>لون الصفحة</legend><div id="themes"></div></fieldset>
     <div class="row"><button class="main">حفظ</button><button type="button" id="pcancel">إلغاء</button></div>
+    <button type="button" id="gout">تسجيل الخروج</button>
   </form>
 </dialog>
 <div id="toast" role="status" hidden><span id="tico" aria-hidden="true"></span><div><span id="tmsg"></span><small id="tsub" hidden></small></div><button id="undo">تراجع</button></div>
@@ -881,9 +974,9 @@ const start=async s=>{
   }
   let pend=s?.edit;
   window.claude?.use?.('downloads').then(d=>{downloads=d;$('icalbox').hidden=!d}).catch(()=>{});
-  const slow=setTimeout(()=>note('ما قدرنا نوصل لمهامك للحين. بنستمر في المحاولة.'),10000);
   const db=await window.claude?.use?.('db').catch(()=>null);
-  if(!db){clearTimeout(slow);$('sum').textContent='';return note('الحفظ غير متاح في هذا المتصفح. افتح الصفحة في نافذة عادية، مو خاصة.')}
+  const slow=setTimeout(()=>note('ما قدرنا نوصل لمهامك للحين. بنستمر في المحاولة.'),10000);
+  if(!db){clearTimeout(slow);$('sum').textContent='';return note('الحفظ غير متاح هنا. افتح الصفحة من حسابك في claude.ai.')}
   col=db.collection('tasks');
   pdoc=db.doc('settings/profile');
   pdoc.onSnapshot(s=>{
