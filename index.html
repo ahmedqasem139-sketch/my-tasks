@@ -548,7 +548,7 @@ const LATER='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cur
 let sEd=null; // the small task being reworded in the list: {id,i,was,v}
 const row=(t,i,a,sortable,dated)=>{
   const now=today(),bits=[];
-  if(t.done){if(t.doneOn)bits.push('أُنجزت '+(t.doneOn===now?'اليوم':fmt(t.doneOn,{day:'numeric',month:'long'})))}
+  if(t.done){if(t.doneOn&&!dated)bits.push('أُنجزت '+(t.doneOn===now?'اليوم':fmt(t.doneOn,{day:'numeric',month:'long'})))}
   else if(t.end){bits.push('من '+fmt(t.due,{day:'numeric',month:'long'})+' إلى '+fmt(t.end,{day:'numeric',month:'long'}));if(t.end===now)bits.push('تنتهي اليوم')}
   else if(t.due&&t.due<now&&!dated)bits.push(fmt(t.due,{weekday:'long',day:'numeric',month:'long'}));
   if(!t.done&&t.due&&t.time)bits.push(clock(t.time));
@@ -563,11 +563,11 @@ const row=(t,i,a,sortable,dated)=>{
   const more=on||t.done||st.length||openS?'':`<button class="addst" data-a="stad" data-id="${id}" data-i="-1" title="أضف مهمة صغيرة" aria-label="أضف مهمة صغيرة: ${n}">${ADDST}<span>أضف مهمة صغيرة</span></button>`;
   return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${!t.done&&isLate(t)?`<em class="ago">${lateFor(t)}</em>`:''}${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${more}${on||t.done?'':`<button class="cpy" data-a="copy" data-id="${id}" title="نسخ المهمة" aria-label="نسخ المهمة: ${n}">${COPY}</button>`}${end}${bin}</li>`;
 };
-const group=(h,a,c='',sortable=false)=>{
+const group=(h,a,c='',sortable=false,dated=false)=>{
   if(!a.length)return '';
   let x='';
   if(sortable&&a.length>1&&!sortBtn){sortBtn=true;x=`<button data-a="sort">${ordering?'تم الترتيب':'ترتيب'}</button>`}
-  return `<div class="gh"><h2 class="${c}">${esc(h)}</h2><div>${x}</div></div><ul>${a.map((t,i)=>row(t,i,a,sortable)).join('')}</ul>`;
+  return `<div class="gh"><h2 class="${c}">${esc(h)}</h2><div>${x}</div></div><ul>${a.map((t,i)=>row(t,i,a,sortable,dated)).join('')}</ul>`;
 };
 // overdue tasks sit under one heading per date, oldest first; the manual order works inside a date
 const lateDays=a=>{
@@ -689,7 +689,11 @@ const draw=()=>{
     const g={};for(const t of F(tasks))(g[slot(t)||'~']??=[]).push(t);
     h=lateDays(F(late))+Object.keys(g).sort().map(k=>group(k==='~'?'بدون موعد':(k===now?'اليوم، ':k===plus(now,1)?'بكرة، ':'')+fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})}),g[k],'',true)).join('');
   }
-  else h=group('آخر المنجز',done.filter(ok));
+  else{
+    // finished tasks sit under the day they were finished, newest day first
+    const g={};for(const t of done.filter(ok))(g[t.doneOn||'']??=[]).push(t);
+    h=Object.keys(g).sort().reverse().map(k=>group(!k?'بدون تاريخ':(k===now?'اليوم، ':k===plus(now,-1)?'أمس، ':'')+fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})}),g[k],'',false,true)).join('');
+  }
   if(ordering&&!sortBtn){ordering=false;return draw()}
   const E={tasks:['ما عندك مهام','اكتب أول مهمة فوق واضغط إضافة.'],late:['ما عندك شي متأخر','كل مهامك في وقتها.'],done:['ما أنجزت شي بعد','المهام اللي تخلصها تظهر هنا.']}[view];
   const caret=f?.dataset?.a==='stin'?[f.selectionStart,f.selectionEnd]:null;
