@@ -295,12 +295,12 @@ label{display:block;margin-bottom:12px;font-size:14px}
 @keyframes fly{from{opacity:1;transform:none}70%{opacity:1}to{opacity:0;transform:translate(var(--x),var(--y)) rotate(300deg)}}
 main{padding-bottom:110px}
 #leave p{margin:0 0 10px;font-weight:700}
+#gswap{display:none!important}
+#add:not(.open) .opts{display:none}
 @media(max-width:600px){
   header{padding-top:16px}
   #sum{margin:2px 0 12px}
   nav{margin-top:12px}
-  #add:not(.open) .opts>:not(.wide,.det),#add:not(.open) .det>:not(textarea){display:none}
-  #add:not(.open) .det{padding-block:0}#add:not(.open) .det textarea{height:44px}
   .find{margin-top:14px}
   #chips div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}
   #chips button{flex:none;white-space:nowrap}
@@ -513,9 +513,9 @@ const lateDays=a=>{
   if(!ordering)x='<button data-a="alltoday">انقلها كلها لليوم</button>'+x;
   return `<div class="gh"><h2 class="late">متأخرة</h2><div>${x}</div></div>`+Object.keys(g).sort().map(k=>`<h3>${k===plus(now,-1)?'أمس، ':''}${fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})})}</h3><ul>${g[k].map((t,i)=>row(t,i,g[k],true,true)).join('')}</ul>`).join('');
 };
-// manual order first; tasks never moved by hand follow by date, time, then age
-const ordOf=t=>ordL.get(t.id)||t.ord||1e9;
-const by=(a,b)=>(b.star?1:0)-(a.star?1:0)||ordOf(a)-ordOf(b)||(a.due||'').localeCompare(b.due||'')||(a.time||'99').localeCompare(b.time||'99')||(a.at||0)-(b.at||0);
+// newest first; tasks placed by hand keep their order below the ones added since
+const ordOf=t=>ordL.get(t.id)||t.ord||0;
+const by=(a,b)=>(b.star?1:0)-(a.star?1:0)||ordOf(a)-ordOf(b)||(b.at||0)-(a.at||0);
 const lastDay=t=>t.end||t.due||'';
 const isLate=t=>!!t.due&&lastDay(t)<today();
 // the day a task is listed under: late ones by their last day, running ones under today
