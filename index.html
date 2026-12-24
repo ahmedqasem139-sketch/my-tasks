@@ -176,6 +176,11 @@ input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius
 #ring div{display:flex;flex-wrap:wrap;gap:8px}
 #ring button{border:1px solid currentColor}
 #ring :focus-visible{outline-color:currentColor}
+.rm{flex:none;width:42px;padding:0;display:grid;place-items:center;color:var(--late)}.rm svg{width:22px}
+#topen{margin-inline-start:8px;color:var(--soft);border:1px solid var(--line)}
+#tlist{margin-bottom:14px}#tlist li{flex-wrap:wrap;gap:4px 8px}#tlist .tx{flex:1 1 100%;overflow-wrap:anywhere}#tlist small{display:block;font-size:14px;color:var(--soft)}#tlist button{border:1px solid var(--line)}#tlist [data-t=x],#tempty{color:var(--late)}
+#qdlg p{margin:0 0 16px;overflow-wrap:anywhere;white-space:pre-line}.danger{background:var(--late);color:#fff;font-weight:700}
+@media(max-width:600px){.star,.later,.rm{width:38px}}
 #ical{width:100%;border:1px solid var(--line);margin-bottom:6px}
 .hint{font-size:14px;color:var(--soft);margin:0 0 16px}
 nav{display:flex;margin-top:20px;gap:4px}
@@ -347,7 +352,7 @@ main{padding-bottom:110px}
   <div class="find"><input id="q" type="search" aria-label="بحث" placeholder="ابحث في مهامك"></div>
   <div id="chips" role="group" aria-label="عرض حسب التصنيف"></div>
   <div id="list"></div>
-  <button type="button" id="bopen">نسخة احتياطية</button>
+  <button type="button" id="bopen">نسخة احتياطية</button><button type="button" id="topen">سلة المحذوفات</button>
 </main>
 <dialog id="dlg" aria-labelledby="dt">
   <form id="edit">
@@ -381,6 +386,14 @@ main{padding-bottom:110px}
   <label>استرجع من نسخة سابقة<input type="file" id="bfile" accept=".json,application/json"></label>
   <div id="bsum" role="status" hidden><p id="bmsg"></p><button type="button" class="main" id="bdo">استرجع</button></div>
   <button type="button" id="bclose">إغلاق</button>
+</dialog>
+<dialog id="tdlg" aria-labelledby="tt1">
+  <h2 id="tt1">سلة المحذوفات</h2>
+  <ul id="tlist"></ul>
+  <div class="row"><button type="button" class="main" id="tclose">إغلاق</button><button type="button" id="tempty">تفريغ السلة</button></div>
+</dialog>
+<dialog id="qdlg" aria-labelledby="qt" aria-describedby="qm">
+  <form method="dialog"><h2 id="qt"></h2><p id="qm"></p><div class="row"><button class="danger" id="qyes" value="y"></button><button id="qno" value="n" autofocus>إلغاء</button></div></form>
 </dialog>
 <dialog id="pdlg" aria-labelledby="pt">
   <form id="pform">
@@ -423,8 +436,9 @@ const NEW='__new__',PAL=['#3b8bff','#ff8a47','#a877f5','#2cbf7c','#f7639f','#1fb
 const THEMES={yellow:['بهجة','#a5e3ff,#b9f3dc 55%,#fff2a8','#f5fcff','#0a6ebd'],lemon:['ليموني','#fff3a0,#ffe07a','#fffdf2','#8a5a00'],blue:['سماوي','#c4ecff,#a3d5ff','#f4faff','#1466c4'],green:['نعناعي','#c9f7dc,#a2ecd0','#f4fdf8','#0b7a55'],pink:['وردي','#ffd9e8,#ffc0d8','#fff7fa','#c22a68'],orange:['خوخي','#ffe3c2,#ffc3a6','#fff9f4','#b94a12'],purple:['لافندر','#e8dcff,#cfc4ff','#faf8ff','#6a3fc7']};
 const PERSON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8" r="4.200"/><path d="M3.500 21a8.500 7.500 0 0 1 17 0z"/></svg>';
 const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1l-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z"/></svg>';
+const BIN='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l.8 12.500h9.400L17.500 7M10 11v5M14 11v5"/></svg>';
 const TICK='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2 8 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
-let col=null,open=[],done=[],ready=false,view='tasks',editing=null,undoFn=null,tt,shown=today(),downloads=null,audio=null,rang='',meta=null,saved=null,synced=false,cur=[],fc='',target=null,server=null,sortT=0,sorting=false,ordering=false,ordT=0,sortBtn=false,baseSteps='[]',restore=null,prof={name:'',color:'yellow',photo:''},pdoc=null,pready=false,photo='';
+let col=null,open=[],done=[],trash=[],ready=false,view='tasks',editing=null,undoFn=null,tt,shown=today(),downloads=null,audio=null,rang='',meta=null,saved=null,synced=false,cur=[],fc='',target=null,server=null,sortT=0,sorting=false,ordering=false,ordT=0,sortBtn=false,baseSteps='[]',restore=null,prof={name:'',color:'yellow',photo:''},pdoc=null,pready=false,photo='';
 const ordL=new Map(),shownSteps=new Set();
 const busy=new Set();
 
@@ -473,7 +487,8 @@ const row=(t,i,a,sortable,dated)=>{
   const near=d=>a[i+d]&&!!a[i+d].star===!!t.star;
   const arrow=(k,d,ch,l)=>`<button class="mv" data-a="${k}" data-id="${id}" aria-label="${l}: ${n}"${near(d)?'':' disabled'}>${ch}</button>`;
   const end=on?arrow('up',-1,'↑','رفع')+arrow('dn',1,'↓','تنزيل'):t.done?'':(t.due&&t.due<=now?`<button class="later" data-a="later" data-id="${id}" title="أجّلها لبكرة" aria-label="أجّلها لبكرة: ${n}">${LATER}</button>`:'')+`<button class="star" data-a="star" data-id="${id}" aria-pressed="${!!t.star}" aria-label="من الأهم: ${n}">${STAR}</button>`;
-  return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${end}</li>`;
+  const bin=on?'':`<button class="rm" data-a="rm" data-id="${id}" title="حذف" aria-label="حذف: ${n}">${BIN}</button>`;
+  return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${end}${bin}</li>`;
 };
 const group=(h,a,c='',sortable=false)=>{
   if(!a.length)return '';
@@ -710,6 +725,34 @@ const star=t=>{
   run(t.id,()=>col.doc(t.id).update({star:!t.star,ord:0}));
   ordL.delete(t.id);
 };
+// a deleted task keeps its place in the database with the time it was deleted, until the bin is emptied
+const ask=(t,m,b)=>new Promise(r=>{const d=$('qdlg');$('qt').textContent=t;$('qm').textContent=m;$('qyes').textContent=b;d.returnValue='';d.onclose=()=>r(d.returnValue==='y');d.showModal()});
+const unbin=t=>run(t.id,()=>col.doc(t.id).update({del:0,seen:seenFor(t)||t.seen||''}));
+const rm=async(t,then)=>{
+  if(!await ask('تحذف هذي المهمة؟',t.text+'\n\nبتنتقل لسلة المحذوفات، وتقدر ترجّعها منها.','حذف'))return false;
+  const ok=await run(t.id,()=>col.doc(t.id).update({del:Date.now()}));
+  if(ok)then?.();
+  if(ok)toast('انتقلت المهمة لسلة المحذوفات.',()=>unbin(t));
+  return ok;
+};
+const drawBin=()=>{
+  $('topen').textContent='سلة المحذوفات'+(trash.length?' ('+trash.length+')':'');
+  if(!$('tdlg').open)return;
+  $('tempty').hidden=!trash.length;
+  $('tlist').innerHTML=trash.map(t=>`<li><div class="tx">${esc(t.text)}<small>انحذفت ${iso(new Date(t.del))===today()?'اليوم':fmt(iso(new Date(t.del)),{day:'numeric',month:'long'})}</small></div><button type="button" data-t="r" data-id="${esc(t.id)}" aria-label="استرجاع: ${esc(t.text)}">استرجاع</button><button type="button" data-t="x" data-id="${esc(t.id)}" aria-label="حذف نهائي: ${esc(t.text)}">حذف نهائي</button></li>`).join('')||'<li>السلة فاضية.</li>';
+};
+$('topen').onclick=()=>{$('tdlg').showModal();drawBin()};
+$('tclose').onclick=()=>$('tdlg').close();
+$('tlist').onclick=async e=>{
+  const b=e.target.closest('[data-t]'),t=b&&trash.find(x=>x.id===b.dataset.id);if(!t)return;
+  if(b.dataset.t==='r'){if(await unbin(t))toast('رجعت المهمة.');return}
+  if(await ask('حذف نهائي؟',t.text+'\n\nما تقدر ترجّعها بعد كذا.','احذفها نهائيًا')&&await run(t.id,()=>col.doc(t.id).delete()))toast('انحذفت نهائيًا.');
+};
+$('tempty').onclick=async()=>{
+  const l=trash.slice();if(!l.length)return;
+  if(!await ask('تفريغ السلة؟','عدد المهام: '+l.length+'\n\nبتنحذف كلها نهائيًا وما تقدر ترجّعها.','فرّغ السلة'))return;
+  if(await run('bin',async()=>{for(const t of l)await col.doc(t.id).delete()}))toast('تفرّغت السلة.');
+};
 const drawSteps=(l,u='esteps')=>{$(u).innerHTML=l.map(s=>`<li><input type="checkbox" aria-label="تمت: ${esc(s.t)}"${s.d?' checked':''}><input value="${esc(s.t)}" maxlength="200" aria-label="نص المهمة الصغيرة"><button type="button" aria-label="حذف المهمة الصغيرة: ${esc(s.t)}">حذف</button></li>`).join('')};
 const readSteps=(u='esteps',i='enew')=>{
   const l=[...$(u).children].map(x=>({t:x.children[1].value.trim(),d:x.children[0].checked})),n=$(i).value.trim();
@@ -813,7 +856,7 @@ $('list').onclick=e=>{
   if(b?.dataset.a==='alltoday')return allToday();
   const t=b&&find(b.dataset.id);if(!t)return;
   ({
-    tick,star,later,step,edit:t=>showEdit(t),up:t=>shift(t,-1),dn:t=>shift(t,1),
+    tick,star,later,step,rm:t=>rm(t),edit:t=>showEdit(t),up:t=>shift(t,-1),dn:t=>shift(t,1),
     steps:t=>{shownSteps.has(t.id)?shownSteps.delete(t.id):shownSteps.add(t.id);draw()}
   })[b.dataset.a](t,b);
 };
@@ -837,7 +880,7 @@ $('stay').onclick=()=>{leaving(false);$('etext').focus()};
 $('dlg').onclose=()=>{if(!$('dlg').open)editing=null}; // the event can arrive after another task was opened
 $('del').onclick=async()=>{
   const t=find(editing);if(!t)return $('dlg').close();
-  if(await run(t.id,()=>col.doc(t.id).delete())){$('dlg').close();toast('انحذفت المهمة.',()=>run(t.id,()=>col.doc(t.id).set(strip(t))))}
+  rm(t,()=>$('dlg').close());
 };
 $('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;undoFn=null;f?.()};
 $('ring').onclick=e=>{
@@ -884,14 +927,14 @@ $('bsave').onclick=async()=>{
   try{
     const tasks=await everything();
     await downloads.save({filename:'mahami-'+today()+'.json',data:JSON.stringify({app:'mahami',v:1,saved:today(),cats:cur,tasks},null,1)});
-    toast('نزلت النسخة، وعدد المهام فيها: '+tasks.length);
+    toast('نزلت النسخة، وعدد المهام فيها: '+tasks.filter(t=>!t.del).length);
   }catch(e){if(e?.code!=='declined')toast(e?.code==='host_unavailable'?'التطبيق هنا ما يحفظ ملفات. افتح الصفحة من المتصفح.':'ما قدرنا ننزل النسخة. حاول مرة ثانية.')}
 };
 const num=x=>Number.isFinite(x)?x:0,str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
 const cleanTask=x=>({
   text:str(x.text,300).trim(),note:str(x.note,4000),due:okDate(x.due)?x.due:'',time:okTime(x.time)?x.time:'',rep:Object.hasOwn(REP,x.rep)?x.rep:'',
   day:num(x.day),cat:str(x.cat,220),steps:cleanSteps(x.steps),orig:okDate(x.orig)?x.orig:'',ord:num(x.ord),star:x.star===true,done:x.done===true,
-  doneOn:okDate(x.doneOn)?x.doneOn:'',doneAt:num(x.doneAt),nextId:str(x.nextId,100),nextDue:okDate(x.nextDue)?x.nextDue:'',seen:str(x.seen,20),snooze:num(x.snooze),at:num(x.at)
+  doneOn:okDate(x.doneOn)?x.doneOn:'',doneAt:num(x.doneAt),nextId:str(x.nextId,100),nextDue:okDate(x.nextDue)?x.nextDue:'',seen:str(x.seen,20),snooze:num(x.snooze),at:num(x.at),del:num(x.del)
 });
 $('bfile').onchange=async()=>{
   restore=null;const f=$('bfile').files[0];if(!f)return bnote('');
@@ -905,7 +948,7 @@ $('bfile').onchange=async()=>{
     const names=new Set(cur.map(x=>x.n)),cs=(Array.isArray(d.cats)?d.cats:[]).filter(x=>x&&typeof x.n==='string'&&x.n.trim()&&x.n.length<=220&&level(x.n)<=MAX&&!names.has(x.n)&&names.add(x.n)).map(x=>({n:x.n,c:Math.abs(Math.trunc(num(x.c)))})).slice(0,Math.max(0,100-cur.length));
     if(!tasks.length&&!cs.length)return bnote('كل اللي في النسخة موجود عندك، ما فيه شي ناقص.');
     restore={tasks,cs};
-    bnote('بنضيف الناقص فقط. المهام: '+tasks.length+'، التصنيفات: '+cs.length+'. مهامك الحالية ما تتغير، واللي حذفته بعد النسخة يرجع.',true);
+    bnote('بنضيف الناقص فقط. المهام: '+tasks.length+'، التصنيفات: '+cs.length+'. مهامك الحالية ما تتغير، واللي في سلة المحذوفات يبقى فيها.',true);
   }catch(e){fail(e);bnote('')}
 };
 $('bdo').onclick=async()=>{
@@ -1001,7 +1044,7 @@ const start=async s=>{
     draw();
   },()=>note('انقطع الاتصال بتصنيفاتك. أعد فتح الصفحة.'));
   const got=new Set();
-  const clean=d=>{const x=d.data();return {...x,id:d.id,text:String(x.text||''),due:okDate(x.due)?x.due:'',time:okTime(x.time)?x.time:'',snooze:Number(x.snooze)||0,ord:Number(x.ord)||0,orig:okDate(x.orig)?x.orig:'',steps:cleanSteps(x.steps)}};
+  const clean=d=>{const x=d.data();return {...x,id:d.id,text:String(x.text||''),due:okDate(x.due)?x.due:'',time:okTime(x.time)?x.time:'',snooze:Number(x.snooze)||0,ord:Number(x.ord)||0,orig:okDate(x.orig)?x.orig:'',del:Number(x.del)||0,steps:cleanSteps(x.steps)}};
   const sub=(name,query,put)=>query.onSnapshot(r=>{
     put(r.docs.map(clean));
     if(!r.metadata.fromCache)got.add(name);
@@ -1010,8 +1053,9 @@ const start=async s=>{
     draw();ring();
     if(pend&&find(pend.id)){showEdit(find(pend.id),pend.v);pend=null}
   },()=>{clearTimeout(slow);note('انقطع الاتصال بمهامك. أعد فتح الصفحة.')});
-  sub('open',col.where('done','==',false),a=>open=a);
-  sub('done',col.where('done','==',true).orderBy('doneAt','desc').limit(200),a=>done=a);
+  sub('open',col.where('done','==',false),a=>open=a.filter(t=>!t.del));
+  sub('done',col.where('done','==',true).orderBy('doneAt','desc').limit(500),a=>done=a.filter(t=>!t.del));
+  col.where('del','>',0).orderBy('del','desc').onSnapshot(r=>{trash=r.docs.map(clean);drawBin()},()=>{});
 };
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({v:view,text:$('text').value,note:$('anote').value,steps:readSteps('asteps','anew'),when:$('when').value,date:$('date').value,time:$('time').value,rep:$('rep').value,cat:$('cat').value,q:$('q').value,cdlg:$('cdlg').open?$('cnew').value:null,cpar:$('cpar').value,me:$('pdlg').open?draftP():null,edit:editing?{id:editing,v:draftE()}:null}));
