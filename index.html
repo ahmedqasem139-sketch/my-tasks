@@ -144,6 +144,7 @@ h1{font-size:clamp(32px,7vw,46px);line-height:1.2;margin:0;font-weight:700}
 .hey{min-width:0;overflow-wrap:anywhere}
 #hi{margin:0;font-size:clamp(28px,6vw,42px);line-height:1.25;font-weight:700}
 .top .hey,#sum{text-align:center}
+.dots{display:block;font-style:normal;font-size:22px;line-height:1;letter-spacing:3px;margin-top:-4px;color:var(--act)}
 #hi small{display:block;font-size:clamp(18px,4.500vw,24px);font-weight:500;line-height:1.5}
 #hi:not([hidden])+h1{margin-top:10px;font-size:20px;font-weight:500}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -254,6 +255,8 @@ li:has(>.mid>.steps){align-items:flex-start}
 .det textarea{display:block;border:0;background:none;padding:6px 0;resize:none;field-sizing:content;max-height:180px}
 .det textarea:focus-visible{outline:none}.det:has(textarea:focus-visible){outline:3px solid var(--act);outline-offset:2px}
 .det .row button{flex:none;border:1px solid var(--line)}
+.ago{display:block;width:fit-content;font-style:normal;font-size:13px;font-weight:700;background:var(--late);color:#fff;border-radius:10px;padding:1px 10px;margin:3px 0}
+.opts #el{flex-basis:230px}
 .nt{margin:0;padding:2px 6px 6px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
 .fld{margin-bottom:14px;font-size:14px}
 .fld input{font-size:16px}
@@ -333,7 +336,7 @@ main{padding-bottom:110px}
 </div></div>
 <div class="bar"><img src="logo.png" alt="" width="52" height="52" class="logo"><strong>إدارة المهام</strong><button type="button" class="face" id="me" aria-label="هويتي: الاسم والصورة واللون" title="هويتي"></button></div>
 <header>
-  <div class="top"><div class="hey"><p id="hi">أهلاً مهندس أحمد<small><span id="hello"></span> - شيك على مهامك</small></p><h1 id="day">اليوم</h1></div></div>
+  <div class="top"><div class="hey"><p id="hi">أهلاً مهندس أحمد<small><span id="hello"></span> - شيك على مهامك</small><i class="dots" aria-hidden="true">...............</i></p><h1 id="day">اليوم</h1></div></div>
   <p id="sum">جاري تحميل مهامك…</p>
   <form id="add">
     <div><input id="text" aria-label="مهمة جديدة" placeholder="ايش تحتاج تسوي؟" maxlength="300" autocomplete="off"><button class="main" id="go">إضافة</button></div>
@@ -493,7 +496,7 @@ const row=(t,i,a,sortable,dated)=>{
   const arrow=(k,d,ch,l)=>`<button class="mv" data-a="${k}" data-id="${id}" aria-label="${l}: ${n}"${near(d)?'':' disabled'}>${ch}</button>`;
   const end=on?arrow('up',-1,'↑','رفع')+arrow('dn',1,'↓','تنزيل'):t.done?'':(t.due&&t.due<=now?`<button class="later" data-a="later" data-id="${id}" title="أجّلها لبكرة" aria-label="أجّلها لبكرة: ${n}">${LATER}</button>`:'')+`<button class="star" data-a="star" data-id="${id}" aria-pressed="${!!t.star}" aria-label="من الأهم: ${n}">${STAR}</button>`;
   const bin=on?'':`<button class="rm" data-a="rm" data-id="${id}" title="حذف" aria-label="حذف: ${n}">${BIN}</button>`;
-  return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${end}${bin}</li>`;
+  return `<li class="${t.done?'done':isLate(t)?'od':''}"><button class="tick" data-a="tick" data-id="${id}" aria-pressed="${!!t.done}" aria-label="إنجاز: ${n}"><i>${TICK}</i></button><div class="mid"><button class="body" data-a="edit" data-id="${id}"><b>${n}</b>${!t.done&&isLate(t)?`<em class="ago">${lateFor(t)}</em>`:''}${tag||bits.length?`<small>${tag}${esc(bits.join('، '))}</small>`:''}</button>${steps}</div>${end}${bin}</li>`;
 };
 const group=(h,a,c='',sortable=false)=>{
   if(!a.length)return '';
@@ -518,6 +521,7 @@ const isLate=t=>!!t.due&&lastDay(t)<today();
 // the day a task is listed under: late ones by their last day, running ones under today
 const slot=t=>!t.due?'':isLate(t)?lastDay(t):t.due<today()?today():t.due;
 const gap=(a,b)=>Math.round((day(b)-day(a))/864e5);
+const lateFor=t=>{const n=gap(lastDay(t),today());return 'متأخرة '+(n===1?'يوم':n===2?'يومين':n<=10?n+' أيام':n+' يوم')};
 const badEnd=()=>toast('تاريخ النهاية لازم يكون بعد تاريخ البداية.');
 const opts=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
 
