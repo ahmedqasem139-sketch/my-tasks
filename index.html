@@ -333,15 +333,16 @@ main{padding-bottom:110px}
 </div></div>
 <div class="bar"><img src="logo.png" alt="" width="52" height="52" class="logo"><strong>إدارة المهام</strong><button type="button" class="face" id="me" aria-label="هويتي: الاسم والصورة واللون" title="هويتي"></button></div>
 <header>
-  <div class="top"><div class="hey"><p id="hi">مهندس أحمد<small><span id="hello"></span> - شيك على مهامك</small></p><h1 id="day">اليوم</h1></div></div>
+  <div class="top"><div class="hey"><p id="hi">أهلاً مهندس أحمد<small><span id="hello"></span> - شيك على مهامك</small></p><h1 id="day">اليوم</h1></div></div>
   <p id="sum">جاري تحميل مهامك…</p>
   <form id="add">
     <div><input id="text" aria-label="مهمة جديدة" placeholder="ايش تحتاج تسوي؟" maxlength="300" autocomplete="off"><button class="main" id="go">إضافة</button></div>
     <div class="opts">
       <label class="time wide">التصنيف <select id="cat"></select></label>
       <div class="det" role="group" aria-label="تفاصيل المهمة"><textarea id="anote" rows="2" maxlength="4000" aria-label="تفاصيل المهمة" placeholder="تفاصيل المهمة"></textarea><ul id="asteps" class="sl"></ul><div class="row"><input id="anew" aria-label="مهمة صغيرة جديدة" placeholder="أضف مهمة صغيرة" maxlength="200" autocomplete="off"><button type="button" id="aadd">أضفها</button></div></div>
-      <select id="when" aria-label="الموعد"><option value="today">اليوم</option><option value="tom">بكرة</option><option value="none">بدون موعد</option><option value="pick">تاريخ محدد</option></select>
-      <input id="date" type="date" aria-label="التاريخ" hidden>
+      <label class="time">البداية <select id="when"><option value="today">اليوم</option><option value="tom">بكرة</option><option value="none">بدون موعد</option><option value="pick">تاريخ محدد</option></select></label>
+      <input id="date" type="date" aria-label="تاريخ البداية" hidden>
+      <label class="time" id="el">النهاية <input id="end" type="date"></label>
       <label class="time" id="tl">ذكرني <input id="time" type="time"></label>
       <select id="rep" aria-label="التكرار"></select>
     </div>
@@ -362,9 +363,10 @@ main{padding-bottom:110px}
     <label>المهمة<input id="etext" required maxlength="300"></label>
     <label>التفاصيل<textarea id="enote" rows="3" maxlength="4000"></textarea></label>
     <div class="fld" role="group" aria-label="المهام الصغيرة">المهام الصغيرة<ul id="esteps" class="sl"></ul><div class="row"><input id="enew" aria-label="مهمة صغيرة جديدة" placeholder="أضف مهمة صغيرة" maxlength="200" autocomplete="off"><button type="button" id="eadd">أضفها</button></div></div>
-    <label>وقت التذكير<input id="etime" type="time"></label>
     <div class="two">
-      <label>التاريخ<input id="edate" type="date"></label>
+      <label>تاريخ البداية<input id="edate" type="date"></label>
+      <label>تاريخ النهاية<input id="eend" type="date"></label>
+      <label>وقت التذكير<input id="etime" type="time"></label>
       <label>التكرار<select id="erep"></select></label>
     </div>
     <label>التصنيف<select id="ecat"></select></label>
@@ -480,6 +482,7 @@ const LATER='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="cur
 const row=(t,i,a,sortable,dated)=>{
   const now=today(),bits=[];
   if(t.done){if(t.doneOn)bits.push('أُنجزت '+(t.doneOn===now?'اليوم':fmt(t.doneOn,{day:'numeric',month:'long'})))}
+  else if(t.end){bits.push('من '+fmt(t.due,{day:'numeric',month:'long'})+' إلى '+fmt(t.end,{day:'numeric',month:'long'}));if(t.end===now)bits.push('تنتهي اليوم')}
   else if(t.due&&t.due<now&&!dated)bits.push(fmt(t.due,{weekday:'long',day:'numeric',month:'long'}));
   if(!t.done&&t.due&&t.time)bits.push(clock(t.time));
   if(t.rep&&REP[t.rep])bits.push(REP[t.rep]);
@@ -502,7 +505,7 @@ const group=(h,a,c='',sortable=false)=>{
 const lateDays=a=>{
   if(!a.length)return '';
   const now=today(),g={};let x='';
-  for(const t of a)(g[t.due]??=[]).push(t);
+  for(const t of a)(g[slot(t)]??=[]).push(t);
   if(!sortBtn&&Object.values(g).some(l=>l.length>1)){sortBtn=true;x=`<button data-a="sort">${ordering?'تم الترتيب':'ترتيب'}</button>`}
   if(!ordering)x='<button data-a="alltoday">انقلها كلها لليوم</button>'+x;
   return `<div class="gh"><h2 class="late">متأخرة</h2><div>${x}</div></div>`+Object.keys(g).sort().map(k=>`<h3>${k===plus(now,-1)?'أمس، ':''}${fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})})}</h3><ul>${g[k].map((t,i)=>row(t,i,g[k],true,true)).join('')}</ul>`).join('');
@@ -510,7 +513,12 @@ const lateDays=a=>{
 // manual order first; tasks never moved by hand follow by date, time, then age
 const ordOf=t=>ordL.get(t.id)||t.ord||1e9;
 const by=(a,b)=>(b.star?1:0)-(a.star?1:0)||ordOf(a)-ordOf(b)||(a.due||'').localeCompare(b.due||'')||(a.time||'99').localeCompare(b.time||'99')||(a.at||0)-(b.at||0);
-const isLate=t=>!!t.due&&t.due<today();
+const lastDay=t=>t.end||t.due||'';
+const isLate=t=>!!t.due&&lastDay(t)<today();
+// the day a task is listed under: late ones by their last day, running ones under today
+const slot=t=>!t.due?'':isLate(t)?lastDay(t):t.due<today()?today():t.due;
+const gap=(a,b)=>Math.round((day(b)-day(a))/864e5);
+const badEnd=()=>toast('تاريخ النهاية لازم يكون بعد تاريخ البداية.');
 const opts=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
 
 // saved list, or the starter one, plus any name that only a task still carries; each one is followed by its branches
@@ -596,7 +604,7 @@ const draw=()=>{
   const now=today(),f=document.activeElement,fk=f?.dataset?.id&&[f.dataset.a,f.dataset.id,f.dataset.i];
   cats();
   $('day').textContent=fmt(now,{weekday:'long',day:'numeric',month:'long'});
-  const late=open.filter(isLate),tasks=open.filter(t=>!isLate(t)),due=open.filter(t=>t.due===now);
+  const late=open.filter(isLate),tasks=open.filter(t=>!isLate(t)),due=open.filter(t=>slot(t)===now);
   const mine=a=>fc?a.filter(t=>under(t.cat||'',fc)).length:a.length,n={tasks:mine(open),late:mine(late)},dn=done.filter(t=>t.doneOn===now).length;
   greet();
   if(ready)$('sum').textContent=(due.length?'باقي لك اليوم: '+due.length:'ما باقي عليك شي اليوم')+(late.length?'، ومتأخرة: '+late.length:'')+(dn?'، وأنجزت: '+dn:'');
@@ -609,7 +617,7 @@ const draw=()=>{
   if(q){h=group('مهام مفتوحة',F(open))+group('منجزة',done.filter(ok))}
   else if(view==='late')h=lateDays(F(late));
   else if(view==='tasks'){
-    const g={};for(const t of F(tasks))(g[t.due||'~']??=[]).push(t);
+    const g={};for(const t of F(tasks))(g[slot(t)||'~']??=[]).push(t);
     h=lateDays(F(late))+Object.keys(g).sort().map(k=>group(k==='~'?'بدون موعد':(k===now?'اليوم، ':k===plus(now,1)?'بكرة، ':'')+fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})}),g[k],'',true)).join('');
   }
   else h=group('آخر المنجز',done.filter(ok));
@@ -647,17 +655,17 @@ const ics=(id,v)=>{
 
 const cadence=t=>t.rep?t.orig||t.due:'';
 const dayNo=(t,due)=>t.rep?t.day||0:day(due).getDate();
-const spot=t=>({due:t.due,orig:t.orig,seen:t.seen||'',snooze:t.snooze||0,ord:t.ord,day:t.day||0});
+const spot=t=>({due:t.due,end:t.end||'',orig:t.orig,seen:t.seen||'',snooze:t.snooze||0,ord:t.ord,day:t.day||0});
 const back=async l=>{await run('move',async()=>{for(const [id,v] of l)if(find(id))await col.doc(id).update(v)})};
 const later=async t=>{
   const was=spot(t),due=plus(today(),1);
-  if(await run(t.id,()=>col.doc(t.id).update({due,orig:cadence(t),day:dayNo(t,due),seen:'',snooze:0,ord:0}))){ordL.delete(t.id);toast('أجّلناها لبكرة.',()=>back([[t.id,was]]))}
+  if(await run(t.id,()=>col.doc(t.id).update({due,end:t.end>due?t.end:'',orig:cadence(t),day:dayNo(t,due),seen:'',snooze:0,ord:0}))){ordL.delete(t.id);toast('أجّلناها لبكرة.',()=>back([[t.id,was]]))}
 };
 const allToday=async()=>{
-  const now=today(),l=open.filter(t=>t.due&&t.due<now&&(!fc||under(t.cat||'',fc))),moved=[];
+  const now=today(),l=open.filter(t=>isLate(t)&&(!fc||under(t.cat||'',fc))),moved=[];
   await run('move',async()=>{
     for(const t of l){
-      await col.doc(t.id).update({due:now,orig:cadence(t),day:dayNo(t,now),seen:t.time?seenFor({due:now,time:t.time}):'',snooze:0,ord:0});
+      await col.doc(t.id).update({due:now,end:'',orig:cadence(t),day:dayNo(t,now),seen:t.time?seenFor({due:now,time:t.time}):'',snooze:0,ord:0});
       ordL.delete(t.id);moved.push([t.id,spot(t)]);
     }
   });
@@ -684,7 +692,7 @@ const saveOrd=async()=>{
   else{ordL.clear();draw()}
 };
 const shift=(t,d)=>{
-  const same=x=>!!x.star===!!t.star&&(x.due||'')===(t.due||'');
+  const same=x=>!!x.star===!!t.star&&slot(x)===slot(t);
   const all=open.filter(same).sort(by),seen=all.filter(x=>!fc||under(x.cat||'',fc)),b=seen[seen.indexOf(t)+d];
   if(!b)return;
   const i=all.indexOf(t),j=all.indexOf(b);all[i]=b;all[j]=t;
@@ -709,13 +717,13 @@ const tick=async t=>{
     return;
   }
   let nid='',made=false;
-  const now=today(),rest=open.filter(x=>x.id!==t.id),n=done.filter(x=>x.id!==t.id&&x.doneOn===now).length+1,left=rest.filter(x=>x.due===now).length,late=rest.filter(isLate).length;
+  const now=today(),rest=open.filter(x=>x.id!==t.id),n=done.filter(x=>x.id!==t.id&&x.doneOn===now).length+1,left=rest.filter(x=>slot(x)===now).length,late=rest.filter(isLate).length;
   const nextDue=t.rep&&t.due?nextDate(t):'';
   const ok=await run(t.id,async()=>{
     if(t.nextId&&find(t.nextId))nid=t.nextId;
     else if(nextDue){
       const ref=col.doc();
-      await ref.set({...strip(t),due:nextDue,steps:t.steps.map(s=>({t:s.t,d:false})),orig:'',ord:0,star:false,seen:'',snooze:0,at:Date.now(),nextId:''});
+      await ref.set({...strip(t),due:nextDue,end:t.len?plus(nextDue,t.len):'',steps:t.steps.map(s=>({t:s.t,d:false})),orig:'',ord:0,star:false,seen:'',snooze:0,at:Date.now(),nextId:''});
       nid=ref.id;made=true;
     }
     try{await col.doc(t.id).update({done:true,doneOn:today(),doneAt:Date.now(),nextId:nid,...(made&&{nextDue})})}
@@ -768,18 +776,18 @@ const draftA=()=>$('anote').value.trim()||readSteps('asteps','anew').length>0;
 const leaving=x=>{$('leave').hidden=!x;$('acts').hidden=x};
 const dirty=()=>{
   const t=find(editing),v=draftE();
-  return !!t&&(JSON.stringify(v.steps)!==baseSteps||v.text.trim()!==t.text||v.note.trim()!==(t.note||'')||v.date!==(t.due||'')||v.time!==(t.time||'')||v.rep!==(t.rep||'')||v.cat!==(t.cat||''));
+  return !!t&&(JSON.stringify(v.steps)!==baseSteps||v.text.trim()!==t.text||v.note.trim()!==(t.note||'')||v.date!==(t.due||'')||v.end!==(t.end||'')||v.time!==(t.time||'')||v.rep!==(t.rep||'')||v.cat!==(t.cat||''));
 };
 const showEdit=(t,v)=>{
   leaving(false);
-  editing=t.id;v=v||{text:t.text,note:t.note||'',date:t.due||'',time:t.time||'',rep:t.rep||'',cat:t.cat||'',steps:t.steps};baseSteps=JSON.stringify(t.steps);$('enew').value='';drawSteps(v.steps||[]);
-  $('etext').value=v.text;$('enote').value=v.note;$('edate').value=v.date;$('etime').value=v.time||'';$('erep').value=v.rep;fill($('ecat'),v.cat);
+  editing=t.id;v=v||{text:t.text,note:t.note||'',date:t.due||'',end:t.end||'',time:t.time||'',rep:t.rep||'',cat:t.cat||'',steps:t.steps};baseSteps=JSON.stringify(t.steps);$('enew').value='';drawSteps(v.steps||[]);
+  $('etext').value=v.text;$('enote').value=v.note;$('edate').value=v.date;$('eend').value=v.end||'';$('etime').value=v.time||'';$('erep').value=v.rep;fill($('ecat'),v.cat);
   if(!$('dlg').open)$('dlg').showModal();
 };
-const draftE=()=>({text:$('etext').value,note:$('enote').value,date:$('edate').value,time:$('etime').value,rep:$('erep').value,cat:$('ecat').value,steps:readSteps()});
+const draftE=()=>({text:$('etext').value,note:$('enote').value,date:$('edate').value,end:$('eend').value,time:$('etime').value,rep:$('erep').value,cat:$('ecat').value,steps:readSteps()});
 
 $('rep').innerHTML=$('erep').innerHTML=opts(Object.entries(REP),'');
-$('when').onchange=()=>{$('tl').hidden=$('when').value==='none';$('date').hidden=$('when').value!=='pick';if(!$('date').hidden&&!$('date').value)$('date').value=plus(today(),1)};
+$('when').onchange=()=>{$('tl').hidden=$('el').hidden=$('when').value==='none';$('date').hidden=$('when').value!=='pick';if(!$('date').hidden&&!$('date').value)$('date').value=plus(today(),1)};
 $('add').onsubmit=async e=>{
   e.preventDefault();
   const text=$('text').value.trim();if(!text)return $('text').focus();
@@ -787,15 +795,18 @@ $('add').onsubmit=async e=>{
   let due=w==='today'?today():w==='tom'?plus(today(),1):w==='pick'?$('date').value:'';
   if(w==='pick'&&!due)return $('date').focus();
   if(rep&&!due)due=today();
+  let end=w==='none'?'':$('end').value;
+  if(end&&end<due){badEnd();return $('end').focus()}
+  if(end===due)end='';
   const note=$('anote').value.trim(),steps=readSteps('asteps','anew');
   $('text').value=$('anote').value=$('anew').value='';drawSteps([],'asteps');
   const seen=seenFor({due,time}),cat=$('cat').value;
-  const ok=await run('add',()=>col.doc().set({text,note,due,time,seen,snooze:0,rep,day:due?day(due).getDate():0,cat,steps,orig:'',ord:0,star:false,done:false,doneOn:'',doneAt:0,nextId:'',at:Date.now()}));
+  const ok=await run('add',()=>col.doc().set({text,note,due,end,len:end?gap(due,end):0,time,seen,snooze:0,rep,day:due?day(due).getDate():0,cat,steps,orig:'',ord:0,star:false,done:false,doneOn:'',doneAt:0,nextId:'',at:Date.now()}));
   if(!ok){if(!$('text').value&&!draftA()){$('text').value=text;$('anote').value=note;drawSteps(steps,'asteps')}return}
-  $('rep').value='';$('time').value='';
+  $('rep').value='';$('time').value='';$('end').value='';
   if(fc&&!under(cat,fc)){fc='';draw()}
   if(seen)return toast('انضافت، لكن وقت التذكير فات.');
-  const to=due&&due<today()?'late':'tasks';
+  const to=due&&(end||due)<today()?'late':'tasks';
   if(to!==view&&!(view==='tasks'&&to==='late'))toast('انضافت في "'+VIEWS.find(x=>x[0]===to)[1]+'"');
 };
 $('nav').onclick=e=>{const b=e.target.closest('[data-v]');if(b){view=b.dataset.v;ordering=false;$('q').value='';draw();$('nav').querySelector('[aria-current=true]').focus()}};
@@ -868,8 +879,9 @@ $('edit').onsubmit=async e=>{
   e.preventDefault();
   const id=editing,t=find(id),v=draftE(),text=v.text.trim();if(!text)return;
   if(!t){$('dlg').close();return toast('هذي المهمة انحذفت من جهاز ثاني.')}
-  const due=v.date||(v.rep||v.time?today():''),moved=due!==t.due||v.time!==t.time,seen=moved?seenFor({due,time:v.time}):t.seen||'';
-  const ok=await run(id,()=>col.doc(id).update({text,note:v.note.trim(),...(JSON.stringify(v.steps)!==baseSteps&&{steps:v.steps}),...((due!==t.due||v.rep!==t.rep)&&{orig:'',ord:0}),due,time:v.time,seen,snooze:moved?0:t.snooze||0,rep:v.rep,cat:v.cat.trim(),day:due===t.due?t.day||0:due?day(due).getDate():0}));
+  const due=v.date||(v.end&&v.end<today()?v.end:v.rep||v.time||v.end?today():''),end=v.end===due?'':v.end,moved=due!==t.due||v.time!==t.time,seen=moved?seenFor({due,time:v.time}):t.seen||'';
+  if(end&&end<due){leaving(false);badEnd();return $('eend').focus()}
+  const ok=await run(id,()=>col.doc(id).update({text,end,len:end===t.end&&due===t.due?t.len:end?gap(due,end):0,note:v.note.trim(),...(JSON.stringify(v.steps)!==baseSteps&&{steps:v.steps}),...((due!==t.due||v.rep!==t.rep)&&{orig:'',ord:0}),due,time:v.time,seen,snooze:moved?0:t.snooze||0,rep:v.rep,cat:v.cat.trim(),day:due===t.due?t.day||0:due?day(due).getDate():0}));
   if(ok){$('dlg').close();toast(moved&&seen?'انحفظ التعديل، لكن وقت التذكير فات.':'انحفظ التعديل.')}
 };
 $('cancel').onclick=()=>{if(!dirty())return $('dlg').close();leaving(true);$('leave').scrollIntoView({block:'nearest'})};
@@ -904,7 +916,7 @@ addEventListener('pointerdown',()=>{try{audio??=new AudioContext();if(audio.stat
 // on a phone the extra fields show while adding; they never fold under a finger that is still down
 let down=false;
 const fold=()=>{
-  const a=$('add'),on=a.contains(document.activeElement)||$('text').value||$('time').value||$('rep').value||$('when').value!=='today'||draftA();
+  const a=$('add'),on=a.contains(document.activeElement)||$('text').value||$('time').value||$('end').value||$('rep').value||$('when').value!=='today'||draftA();
   if(on)a.classList.add('open');else if(!down)a.classList.remove('open');
 };
 addEventListener('pointerdown',()=>down=true,true);
@@ -936,7 +948,7 @@ $('bsave').onclick=async()=>{
 };
 const num=x=>Number.isFinite(x)?x:0,str=(x,n)=>typeof x==='string'?x.slice(0,n):'';
 const cleanTask=x=>({
-  text:str(x.text,300).trim(),note:str(x.note,4000),due:okDate(x.due)?x.due:'',time:okTime(x.time)?x.time:'',rep:Object.hasOwn(REP,x.rep)?x.rep:'',
+  text:str(x.text,300).trim(),note:str(x.note,4000),due:okDate(x.due)?x.due:'',end:okDate(x.end)&&x.end>x.due?x.end:'',len:Math.max(0,Math.trunc(num(x.len))),time:okTime(x.time)?x.time:'',rep:Object.hasOwn(REP,x.rep)?x.rep:'',
   day:num(x.day),cat:str(x.cat,220),steps:cleanSteps(x.steps),orig:okDate(x.orig)?x.orig:'',ord:num(x.ord),star:x.star===true,done:x.done===true,
   doneOn:okDate(x.doneOn)?x.doneOn:'',doneAt:num(x.doneAt),nextId:str(x.nextId,100),nextDue:okDate(x.nextDue)?x.nextDue:'',seen:str(x.seen,20),snooze:num(x.snooze),at:num(x.at),del:num(x.del)
 });
@@ -1048,7 +1060,7 @@ const start=async s=>{
     draw();
   },()=>note('انقطع الاتصال بتصنيفاتك. أعد فتح الصفحة.'));
   const got=new Set();
-  const clean=d=>{const x=d.data();return {...x,id:d.id,text:String(x.text||''),due:okDate(x.due)?x.due:'',time:okTime(x.time)?x.time:'',snooze:Number(x.snooze)||0,ord:Number(x.ord)||0,orig:okDate(x.orig)?x.orig:'',del:Number(x.del)||0,steps:cleanSteps(x.steps)}};
+  const clean=d=>{const x=d.data();return {...x,id:d.id,text:String(x.text||''),due:okDate(x.due)?x.due:'',end:okDate(x.end)&&okDate(x.due)&&x.end>x.due?x.end:'',len:Math.max(0,Math.trunc(Number(x.len)||0)),time:okTime(x.time)?x.time:'',snooze:Number(x.snooze)||0,ord:Number(x.ord)||0,orig:okDate(x.orig)?x.orig:'',del:Number(x.del)||0,steps:cleanSteps(x.steps)}};
   const sub=(name,query,put)=>query.onSnapshot(r=>{
     put(r.docs.map(clean));
     if(!r.metadata.fromCache)got.add(name);
