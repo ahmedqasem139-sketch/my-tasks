@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <title>مهامي اليومية</title>
 <meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="مهامي">
 <script src="supabase.js"></script>
 <script>
 // Tasks live in Supabase, one private set per account. The key below is the public browser key:
@@ -303,12 +307,14 @@ main{padding-bottom:110px}
 #gate>div{width:min(400px,100%);background:var(--bg);border-radius:14px;padding:24px}
 #gate h2{margin:0 0 14px;font-size:26px}
 #gate .main,#gate .alt{width:100%}#gate .alt{color:var(--act);font-weight:500}
+.glogo{display:block;margin:0 auto 14px}.logo{flex:none}.top .hey{flex:1}@media(max-width:600px){.logo{width:52px;height:52px}}
 #gmsg{margin:0;overflow-wrap:anywhere}#gmsg.bad{color:var(--late)}#gmsg:not(:empty){margin-top:10px}
 #gout{color:var(--late);width:100%;margin-top:14px;border:1px solid var(--line)}
 </style>
 </head>
 <body>
 <div id="gate"><div>
+  <img src="logo.png" alt="مهامي" width="112" height="112" class="glogo">
   <form id="gform" hidden>
     <h2 id="gt">سجّل دخولك</h2>
     <label>الإيميل<input id="gmail" type="email" required autocomplete="username" dir="ltr"></label>
@@ -320,7 +326,7 @@ main{padding-bottom:110px}
   <p id="gmsg" role="status">جاري الفتح…</p>
 </div></div>
 <header>
-  <div class="top"><div class="hey"><p id="hi" hidden></p><h1 id="day">اليوم</h1></div><button type="button" class="face" id="me" aria-label="هويتي: الاسم والصورة واللون" title="هويتي"></button></div>
+  <div class="top"><img src="logo.png" alt="مهامي" width="64" height="64" class="logo"><div class="hey"><p id="hi" hidden></p><h1 id="day">اليوم</h1></div><button type="button" class="face" id="me" aria-label="هويتي: الاسم والصورة واللون" title="هويتي"></button></div>
   <p id="sum">جاري تحميل مهامك…</p>
   <form id="add">
     <div><input id="text" aria-label="مهمة جديدة" placeholder="ايش تحتاج تسوي؟" maxlength="300" autocomplete="off"><button class="main" id="go">إضافة</button></div>
