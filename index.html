@@ -296,7 +296,7 @@ li:has(>.mid>.steps){align-items:flex-start}
 .steps [aria-pressed=true] i{background:var(--act);border-color:var(--act);color:var(--onact)}
 .steps [aria-pressed=true] svg{display:block}
 .steps .pen{flex:none;width:44px;padding:0;justify-content:center;color:var(--soft)}.steps .pen svg{display:block;width:19px}
-.steps li:has(input){flex-wrap:wrap;gap:4px 8px;padding:4px 6px}.steps input{flex:1 1 180px;width:auto;min-width:0}.steps .ok,.steps .no{flex:none;width:auto;padding:0 10px;color:var(--act);font-weight:500}.steps .no{color:var(--soft)}
+.steps li:has(input){flex-wrap:wrap;gap:4px 8px;padding:4px 6px}.steps input{flex:1 1 180px;width:auto;min-width:0}.steps .ok,.steps .no{flex:none;width:auto;padding:0 10px;color:var(--act);font-weight:500}.steps .no{color:var(--soft)}.steps .plus{color:var(--act);font-weight:500}
 .sl li{gap:8px;border:0;padding:3px 0}
 .sl [type=checkbox]{flex:none;width:22px;min-height:22px;accent-color:var(--act)}
 .sl button{flex:none;color:var(--late);padding:0 6px}
@@ -548,7 +548,7 @@ const row=(t,i,a,sortable,dated)=>{
   if(t.rep&&REP[t.rep])bits.push(REP[t.rep]);
   const id=esc(t.id),n=esc(t.text),tag=t.cat?dot(t.cat)+esc(t.cat)+(bits.length?'، ':''):'',on=ordering&&sortable;
   const st=t.steps,openS=shownSteps.has(t.id)&&!on;
-  const steps=(st.length||t.note)&&!on?`<button class="stp" data-a="steps" data-id="${id}" aria-expanded="${openS}">${st.length?`${t.note?'التفاصيل والمهام':'المهام الصغيرة'}: ${st.filter(s=>s.d).length} من ${st.length}`:'التفاصيل'}</button>${openS?`${t.note?`<p class="nt">${esc(t.note)}</p>`:''}<ul class="steps">${st.map((s,k)=>sEd&&sEd.id===t.id&&sEd.i===k&&sEd.was===s.t?`<li><input data-a="stin" data-id="${id}" data-i="${k}" value="${esc(sEd.v)}" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="نص المهمة الصغيرة"><button class="ok" data-a="stok" data-id="${id}">حفظ</button><button class="no" data-a="stno" data-id="${id}">إلغاء</button></li>`:`<li><button data-a="step" data-id="${id}" data-i="${k}" aria-pressed="${s.d}"><i>${TICK}</i>${esc(s.t)}</button><button class="pen" data-a="sted" data-id="${id}" data-i="${k}" title="تعديل" aria-label="تعديل: ${esc(s.t)}">${PEN}</button></li>`).join('')}</ul>`:''}`:'';
+  const steps=(st.length||t.note)&&!on?`<button class="stp" data-a="steps" data-id="${id}" aria-expanded="${openS}">${st.length?`${t.note?'التفاصيل والمهام':'المهام الصغيرة'}: ${st.filter(s=>s.d).length} من ${st.length}`:'التفاصيل'}</button>${openS?`${t.note?`<p class="nt">${esc(t.note)}</p>`:''}<ul class="steps">${st.map((s,k)=>sEd&&sEd.id===t.id&&sEd.i===k&&sEd.was===s.t?`<li><input data-a="stin" data-id="${id}" data-i="${k}" value="${esc(sEd.v)}" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="نص المهمة الصغيرة"><button class="ok" data-a="stok" data-id="${id}">حفظ</button><button class="no" data-a="stno" data-id="${id}">إلغاء</button></li>`:`<li><button data-a="step" data-id="${id}" data-i="${k}" aria-pressed="${s.d}"><i>${TICK}</i>${esc(s.t)}</button><button class="pen" data-a="sted" data-id="${id}" data-i="${k}" title="تعديل" aria-label="تعديل: ${esc(s.t)}">${PEN}</button></li>`).join('')}${t.done||st.length>=50?'':sEd&&sEd.id===t.id&&sEd.i<0?`<li><input data-a="stin" data-id="${id}" data-i="-1" value="${esc(sEd.v)}" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="أضف مهمة صغيرة" aria-label="مهمة صغيرة جديدة"><button class="ok" data-a="stok" data-id="${id}">أضفها</button><button class="no" data-a="stno" data-id="${id}">إغلاق</button></li>`:`<li><button class="plus" data-a="stad" data-id="${id}" data-i="-1">+ أضف مهمة صغيرة</button></li>`}</ul>`:''}`:'';
   const near=d=>a[i+d]&&!!a[i+d].star===!!t.star;
   const arrow=(k,d,ch,l)=>`<button class="mv" data-a="${k}" data-id="${id}" aria-label="${l}: ${n}"${near(d)?'':' disabled'}>${ch}</button>`;
   const end=on?arrow('up',-1,'↑','رفع')+arrow('dn',1,'↓','تنزيل'):t.done?'':(t.due&&t.due<=now?`<button class="later" data-a="later" data-id="${id}" title="أجّلها لبكرة" aria-label="أجّلها لبكرة: ${n}">${LATER}</button>`:'')+`<button class="star" data-a="star" data-id="${id}" aria-pressed="${!!t.star}" aria-label="من الأهم: ${n}">${STAR}</button>`;
@@ -749,15 +749,20 @@ const step=(t,b)=>{
 const focusStep=(a,id,i)=>[...$('list').querySelectorAll(`[data-a=${a}]`)].find(e=>e.dataset.id===id&&+e.dataset.i===i)?.focus({preventScroll:true});
 const stepSave=async()=>{
   const e=sEd;if(!e)return true;
-  const v=e.v.trim();
-  if(!v){toast('اكتب نص المهمة الصغيرة.');focusStep('stin',e.id,e.i);return false}
+  if(e.busy)return false;
+  const v=e.v.trim(),add=e.i<0;
+  if(!v&&!add){toast('اكتب نص المهمة الصغيرة.');focusStep('stin',e.id,e.i);return false}
   let ok=true,lost=false;
   if(v!==e.was){
+    e.busy=true;
     await(chain[e.id]=(chain[e.id]||Promise.resolve()).then(async()=>{ok=await run('step'+e.id,async()=>{
-      const n=find(e.id);if(n?.steps[e.i]?.t!==e.was){lost=true;return}
+      const n=find(e.id);if(add?!n||n.steps.length>=50:n?.steps[e.i]?.t!==e.was){lost=true;return}
+      if(add)return col.doc(e.id).update({steps:[...n.steps,{t:v,d:false}]});
       await col.doc(e.id).update({steps:n.steps.map((s,i)=>i===e.i?{t:v,d:s.d}:{...s})});
     })}));
+    e.busy=false;
     if(!ok)return false;
+    if(add&&!lost){if(sEd===e)e.v=e.v.trim()===v?'':e.v;draw();return true}
     toast(lost?'هذي المهمة الصغيرة تغيرت من جهاز ثاني. حاول مرة ثانية.':'انحفظ التعديل.');
   }
   if(sEd===e)sEd=null;
@@ -767,7 +772,11 @@ const stepEdit=async(t,b)=>{
   const i=+b.dataset.i,was=t.steps[i]?.t;if(!was||!await stepSave())return;
   sEd={id:t.id,i,was,v:was};draw();focusStep('stin',t.id,i);
 };
-const stepDrop=()=>{const e=sEd;sEd=null;draw();if(e)focusStep('sted',e.id,e.i)};
+const stepAdd=async t=>{
+  if(!await stepSave())return;
+  sEd={id:t.id,i:-1,was:'',v:''};draw();focusStep('stin',t.id,-1);
+};
+const stepDrop=()=>{const e=sEd;sEd=null;draw();if(e)focusStep(e.i<0?'stad':'sted',e.id,e.i)};
 $('list').addEventListener('input',e=>{if(sEd&&e.target.dataset.a==='stin')sEd.v=e.target.value});
 $('list').addEventListener('keydown',e=>{
   if(e.target.dataset.a!=='stin'||e.isComposing)return;
@@ -971,7 +980,7 @@ $('list').onclick=e=>{
   if(b?.dataset.a==='alltoday')return allToday();
   const t=b&&find(b.dataset.id);if(!t)return;
   ({
-    tick,star,later,step,sted:stepEdit,stok:stepSave,stno:stepDrop,stin:()=>{},rm:t=>rm(t),edit:t=>showEdit(t),up:t=>shift(t,-1),dn:t=>shift(t,1),
+    tick,star,later,step,sted:stepEdit,stad:stepAdd,stok:async t=>{const a=sEd?.i<0;if(await stepSave()&&a)focusStep('stin',t.id,-1)},stno:stepDrop,stin:()=>{},rm:t=>rm(t),edit:t=>showEdit(t),up:t=>shift(t,-1),dn:t=>shift(t,1),
     steps:t=>{shownSteps.has(t.id)?shownSteps.delete(t.id):shownSteps.add(t.id);draw()}
   })[b.dataset.a](t,b);
 };
