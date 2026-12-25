@@ -633,14 +633,14 @@ const group=(h,a,c='',sortable=false,dated=false)=>{
   if(sortable&&a.length>1&&!sortBtn){sortBtn=true;x=`<button data-a="sort">${ordering?'تم الترتيب':'ترتيب'}</button>`}
   return `<div class="gh"><h2 class="${c}">${esc(h)}</h2><div>${x}</div></div><ul>${a.map((t,i)=>row(t,i,a,sortable,dated)).join('')}</ul>`;
 };
-// overdue tasks sit under one heading per date, newest first; the manual order works inside a date
+// overdue tasks sit under one heading per date, oldest first; the manual order works inside a date
 const lateDays=a=>{
   if(!a.length)return '';
   const now=today(),g={};let x='';
   for(const t of a)(g[slot(t)]??=[]).push(t);
   if(!sortBtn&&Object.values(g).some(l=>l.length>1)){sortBtn=true;x=`<button data-a="sort">${ordering?'تم الترتيب':'ترتيب'}</button>`}
   if(!ordering)x='<button data-a="alltoday">انقلها كلها لليوم</button>'+x;
-  return `<div class="gh"><h2 class="late">متأخرة</h2><div>${x}</div></div>`+Object.keys(g).sort().reverse().map(k=>`<h3>${k===plus(now,-1)?'أمس، ':''}${fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})})}</h3><ul>${g[k].map((t,i)=>row(t,i,g[k],true,true)).join('')}</ul>`).join('');
+  return `<div class="gh"><h2 class="late">متأخرة</h2><div>${x}</div></div>`+Object.keys(g).sort().map(k=>`<h3>${k===plus(now,-1)?'أمس، ':''}${fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})})}</h3><ul>${g[k].map((t,i)=>row(t,i,g[k],true,true)).join('')}</ul>`).join('');
 };
 // newest first; tasks placed by hand keep their order below the ones added since
 const ordOf=t=>ordL.get(t.id)||t.ord||0;
@@ -769,7 +769,7 @@ const draw=()=>{
   else if(view==='late')h=lateDays(F(late));
   else if(view==='tasks'){
     const g={};for(const t of F(tasks))(g[slot(t)||'~']??=[]).push(t);
-    h=Object.keys(g).filter(k=>k!=='~').sort().reverse().concat('~').map(k=>(k==='~'?lateDays(F(late)):'')+group(k==='~'?'بدون موعد':(k===now?'اليوم، ':k===plus(now,1)?'بكرة، ':'')+fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})}),g[k]||[],'',true)).join('');
+    h=lateDays(F(late))+Object.keys(g).sort().map(k=>group(k==='~'?'بدون موعد':(k===now?'اليوم، ':k===plus(now,1)?'بكرة، ':'')+fmt(k,{weekday:'long',day:'numeric',month:'long',...(k.slice(0,4)!==now.slice(0,4)&&{year:'numeric'})}),g[k],'',true)).join('');
   }
   else{
     // finished tasks sit under the day they were finished, newest day first
