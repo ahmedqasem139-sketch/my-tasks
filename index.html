@@ -399,7 +399,7 @@ nav{margin-top:14px}nav button{font-size:15px}nav button[aria-current=true]{font
 .ra{flex:none;display:flex;align-items:center}.ra svg{flex:none;width:19px!important}.ra .addst{padding:0;width:44px;color:var(--soft)}.ra span{display:none}.more3{display:none}.st{display:none;font-style:normal;color:var(--act);margin-inline-end:4px}
 @media(hover:hover) and (min-width:601px){
   #list li .ra button,.steps .pen{opacity:0;transition:opacity .12s}
-  #list li:hover>.ra button,#list li:focus-within>.ra button,#list li .ra .star[aria-pressed=true],.steps li:hover>.pen,.steps li:focus-within>.pen{opacity:1}
+  #list li:hover>.ra button,#list li:has(>.ra :focus-visible)>.ra button,#list li .ra .star[aria-pressed=true],.steps li:hover>.pen,.steps li:has(:focus-visible)>.pen{opacity:1}
 }
 @media(max-width:600px){
   .top h1,#hi{font-size:21px}#hi small{font-size:15px}
@@ -885,6 +885,7 @@ const stepCopy=async(t,b)=>{
 };
 // delete one small task; the toast can put it back where it was
 const stepDel=async(t,b)=>{
+  b.blur(); // or the redraw hands the focus, and the buttons with it, to the next row
   const i=+b.dataset.i,was=t.steps[i]?.t;if(!was||!await stepSave())return;
   const edit=f=>chain[t.id]=(chain[t.id]||Promise.resolve()).then(async()=>{
     let hit=false;
